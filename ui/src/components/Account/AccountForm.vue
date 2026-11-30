@@ -25,7 +25,7 @@ const errorMessage = computed(() => serverErrorMessage(props.controller.error));
 	<div class="flex flex-col text-ink-gray-8">
 		<Alert
 			v-if="controller.doc.disabled"
-			theme="blue"
+			theme="amber"
 			title="This number is paused. Incoming messages are saved, but nothing is sent."
 			class="mb-5"
 			data-testid="whatsapp-account-disabled"
