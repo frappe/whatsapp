@@ -25,12 +25,12 @@ const errorMessage = computed(() => serverErrorMessage(props.controller.error));
 	<div class="flex flex-col text-ink-gray-8">
 		<div
 			v-if="controller.doc.disabled"
-			class="mb-5 flex flex-col gap-1.5 rounded-lg border border-outline-gray-2 p-4"
+			class="mb-5 flex flex-col gap-1.5 rounded-6 border border-outline-gray-2 p-4"
 			data-testid="whatsapp-account-disabled"
 		>
 			<Badge theme="gray" variant="subtle" label="Disabled" class="self-start" />
 			<div class="text-p-sm text-ink-gray-6">
-				This number is paused. Messages are stored but not sent or turned into tickets.
+				This number is paused. Incoming messages are saved, but nothing is sent.
 			</div>
 		</div>
 		<FormLayout v-model:doc="controller.doc" :layout="layout" />
