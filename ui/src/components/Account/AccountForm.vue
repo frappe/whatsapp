@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, provide } from "vue";
-import { ErrorMessage } from "frappe-ui";
+import { Alert, ErrorMessage } from "frappe-ui";
 import { CommitKey, FormLayout, NO_COMMIT } from "@framework/ui/components/FormLayout";
 import AppendActionsTable from "./AppendActionsTable.vue";
 import { accountLayout } from "./accountLayout";
@@ -23,6 +23,13 @@ const errorMessage = computed(() => serverErrorMessage(props.controller.error));
 
 <template>
 	<div class="flex flex-col text-ink-gray-8">
+		<Alert
+			v-if="controller.doc.disabled"
+			theme="amber"
+			title="This number is paused. Incoming messages are saved, but nothing is sent."
+			class="mb-5"
+			data-testid="whatsapp-account-disabled"
+		/>
 		<FormLayout v-model:doc="controller.doc" :layout="layout" />
 		<div v-if="$slots.settings" class="mt-4 flex flex-col gap-4">
 			<slot name="settings" :doc="controller.doc" />

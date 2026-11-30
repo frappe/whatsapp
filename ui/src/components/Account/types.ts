@@ -37,7 +37,7 @@ export interface WhatsAppAccount {
   /** docname; absent on an account that has not been created yet */
   name?: string;
   account_name?: string;
-  status?: "Active" | "Inactive";
+  status?: "Active";
   app_id?: string;
   business_id?: string;
   phone_id?: string;
@@ -47,6 +47,7 @@ export interface WhatsAppAccount {
    */
   access_token?: string;
   auto_read_receipts?: 0 | 1;
+  disabled?: 0 | 1;
   append_actions: AppendAction[];
   modified?: string;
   [key: string]: unknown;

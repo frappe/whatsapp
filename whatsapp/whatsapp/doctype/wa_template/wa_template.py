@@ -410,7 +410,7 @@ def get_active_accounts() -> list[WAAccount]:
 	frappe.has_permission("WA Account", "read", throw=True)
 	accounts = frappe.get_all(
 		"WA Account",
-		filters={"status": "Active"},
+		filters={"status": "Active", "disabled": 0},
 		fields=["name", "account_name", "business_id"],
 	)
 	return [
