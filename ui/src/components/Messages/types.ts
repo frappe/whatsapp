@@ -217,6 +217,12 @@ export interface MessageListProps {
   rowClass?: string;
   /** default true; false drops each bubble's reply button, for a thread the host won't answer */
   canReply?: boolean;
+  /**
+   * default true; false drops the reply and react buttons. Pass whether the controller's
+   * `serviceWindow` is open: outside it Meta refuses a reaction (error 131047). The `actions`
+   * slot still shows.
+   */
+  windowOpen?: boolean;
 
   // — chrome (English defaults; override to translate) —
   /** default "Contact" — the other participant, named on every incoming bubble */
