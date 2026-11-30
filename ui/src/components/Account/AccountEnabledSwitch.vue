@@ -18,13 +18,21 @@ function disable() {
 </script>
 
 <template>
-	<Switch
-		size="sm"
-		label="Enabled"
-		:model-value="!controller.doc.disabled"
-		data-testid="whatsapp-account-enabled"
-		@update:model-value="toggle"
-	/>
+	<div class="flex items-center gap-2">
+		<Switch
+			size="sm"
+			:model-value="!controller.doc.disabled"
+			aria-label="Enabled"
+			data-testid="whatsapp-account-enabled"
+			@update:model-value="toggle"
+		/>
+		<span
+			class="cursor-pointer text-sm-medium text-ink-gray-7"
+			@click="toggle(Boolean(controller.doc.disabled))"
+		>
+			Enabled
+		</span>
+	</div>
 	<Dialog v-model:open="confirming" title="Disable this account?" size="md">
 		<template #default>
 			<ul class="list-disc space-y-1.5 pl-5 text-p-base text-ink-gray-7">
