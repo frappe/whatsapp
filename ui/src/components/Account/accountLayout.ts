@@ -63,18 +63,6 @@ export function accountLayout(controller: AccountController): FormLayoutSchema {
                     },
                   },
                 },
-                {
-                  fieldname: "disabled",
-                  fieldtype: "Check",
-                  label: "Disabled",
-                  ui: {
-                    on: {
-                      change: (checked: boolean) => {
-                        controller.doc.disabled = checked ? 1 : 0;
-                      },
-                    },
-                  },
-                },
               ],
             },
           ],
