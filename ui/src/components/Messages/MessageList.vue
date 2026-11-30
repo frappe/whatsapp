@@ -221,7 +221,11 @@ onBeforeUnmount(() => {
 									</template>
 								</Button>
 							</ReactionPicker>
-							<slot name="actions" :message="row.message" />
+							<slot
+								name="actions"
+								:message="row.message"
+								:window-open="windowOpen"
+							/>
 						</template>
 					</MessageBubble>
 				</li>

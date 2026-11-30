@@ -202,6 +202,7 @@ export interface ReactPayload {
  *
  * Emits: `reply` ({@link WhatsAppMessage} — hand it to `setReplyTo`), `react` ({@link ReactPayload}).
  * Slots: `avatar` (`{ message }`) — renders nothing, and reserves no width, unless supplied.
+ * `actions` (`{ message, windowOpen }`) — host buttons beside the built-in ones.
  */
 export interface MessageListProps {
   /** oldest first, as {@link MessagesController.messages} holds them */
@@ -217,11 +218,8 @@ export interface MessageListProps {
   rowClass?: string;
   /** default true; false drops each bubble's reply button, for a thread the host won't answer */
   canReply?: boolean;
-  /**
-   * default true; false drops the reply and react buttons. Pass whether the controller's
-   * `serviceWindow` is open: outside it Meta refuses a reaction (error 131047). The `actions`
-   * slot still shows.
-   */
+  /** default true; pass `serviceWindow?.status === "open"`. False drops reply and react
+   *  (Meta error 131047), not the `actions` slot */
   windowOpen?: boolean;
 
   // — chrome (English defaults; override to translate) —
