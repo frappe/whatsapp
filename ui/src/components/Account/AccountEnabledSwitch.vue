@@ -33,7 +33,7 @@ function disable() {
 			Enabled
 		</span>
 	</div>
-	<Dialog v-model:open="confirming" title="Pause this number" size="md">
+	<Dialog v-model:open="confirming" title="Disable WhatsApp account" size="md">
 		<template #default>
 			<ul class="list-disc space-y-1.5 pl-5 text-p-base text-ink-gray-7">
 				<li>You won't be able to send messages from this number.</li>
