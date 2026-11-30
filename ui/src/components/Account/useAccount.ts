@@ -19,6 +19,7 @@ export function emptyAccount(defaults: Partial<WhatsAppAccount> = {}): WhatsAppA
     doctype: DOCTYPE,
     status: "Active",
     auto_read_receipts: 0,
+    disabled: 0,
     append_actions: [],
     // copied, so editing a new account never edits the host's defaults
     ...JSON.parse(JSON.stringify(defaults)),

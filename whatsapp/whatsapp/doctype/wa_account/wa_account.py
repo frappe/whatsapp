@@ -29,17 +29,17 @@ class WAAccount(Document):
 	if TYPE_CHECKING:
 		from frappe.types import DF
 
-		from whatsapp.whatsapp.doctype.wa_account_append.wa_account_append import (
-			WAAccountAppend,
-		)
+		from whatsapp.whatsapp.doctype.wa_account_append.wa_account_append import WAAccountAppend
 
 		access_token: DF.Password | None
 		account_name: DF.Data | None
-		append_actions: DF.Table[WAAccountAppend]
 		app_id: DF.Data | None
+		append_actions: DF.Table[WAAccountAppend]
+		auto_read_receipts: DF.Check
 		business_id: DF.Data | None
+		disabled: DF.Check
 		phone_id: DF.Data | None
-		status: DF.Literal["Active", "Inactive"]
+		status: DF.Literal["Active"]
 	# end: auto-generated types
 
 	def validate(self):

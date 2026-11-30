@@ -186,13 +186,13 @@ class FakeMeta:
 		self.flow_json[flow_id] = flow_json if isinstance(flow_json, str) else json.dumps(flow_json)
 
 
-def make_account(business_id: str | None = None, status: str = "Active") -> str:
+def make_account(business_id: str | None = None, disabled: int = 0) -> str:
 	uid = frappe.generate_hash(length=6)
 	return (
 		frappe.get_doc(
 			doctype="WA Account",
 			account_name=f"_Test Flow Acc {uid}",
-			status=status,
+			disabled=disabled,
 			phone_id=f"phone_{uid}",
 			business_id=business_id or f"biz_{uid}",
 			app_id="test_app",

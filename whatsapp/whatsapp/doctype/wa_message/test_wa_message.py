@@ -182,6 +182,16 @@ class IntegrationTestWAMessage(IntegrationTestCase):
 			doc.validate()
 		self.assertIn("blocked profile", str(cm.exception).lower())
 
+	@patch("whatsapp.whatsapp.api.whatsapp.WhatsApp.send_message")
+	def test_outgoing_refused_for_disabled_account(self, mock_send):
+		acc = self._make_account()
+		frappe.get_doc("WA Account", acc).update({"disabled": 1}).save()
+		doc = frappe.get_doc(self._make_outgoing(account=acc, message="Hello"))
+		with self.assertRaises(frappe.ValidationError) as cm:
+			doc.insert()
+		self.assertIn("disabled", str(cm.exception))
+		mock_send.assert_not_called()
+
 	# -------------------------------------------------------------------------
 	# from auto-fill
 	# -------------------------------------------------------------------------

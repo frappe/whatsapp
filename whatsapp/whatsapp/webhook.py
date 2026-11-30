@@ -229,11 +229,12 @@ def _create_incoming_message(msg: dict, account_name: str, contact_profile: dict
 	# incoming message never triggers an API send.
 	doc.flags.ignore_permissions = True
 	doc.submit()
-	process_append_actions(doc, trigger_on="Incoming")
-	doc.run_notifications("on_receive")
-
 	account_doc = frappe.get_cached_doc("WA Account", account_name)
-	if account_doc.get("auto_read_receipts") and doc.get("message_id"):
+	if not account_doc.disabled:
+		process_append_actions(doc, trigger_on="Incoming")
+		doc.run_notifications("on_receive")
+
+	if not account_doc.disabled and account_doc.get("auto_read_receipts") and doc.get("message_id"):
 		settings = frappe.get_single("WA Settings")
 		try:
 			client = _get_whatsapp_client(account_doc, settings)

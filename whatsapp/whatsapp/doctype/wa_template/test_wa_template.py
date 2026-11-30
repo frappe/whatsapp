@@ -13,6 +13,7 @@ from whatsapp.whatsapp.doctype.wa_template.wa_template import (
 	_mark_deleted_templates,
 	_upsert_template,
 	create_template_and_push,
+	get_active_accounts,
 	get_doctype_columns,
 	get_sendable_templates,
 	get_variable_fields,
@@ -221,6 +222,14 @@ class IntegrationTestWATemplate(WithoutHostAccessGuards, IntegrationTestCase):
 
 		doc.header_text = "Order update"
 		self.assertEqual(build_create_template_payload(doc)["components"][0]["text"], "Order update")
+
+	def test_active_accounts_leave_out_disabled_ones(self):
+		active = self._make_account()
+		disabled = frappe.get_doc("WA Account", self._make_account()).update({"disabled": 1}).save().name
+
+		names = [account["name"] for account in get_active_accounts()]
+		self.assertIn(active, names)
+		self.assertNotIn(disabled, names)
 
 	def test_template_without_label_asks_for_it(self):
 		doc = frappe.get_doc(

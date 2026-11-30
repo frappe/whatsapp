@@ -17,12 +17,6 @@ export function accountLayout(controller: AccountController): FormLayoutSchema {
                   label: "Account name",
                   placeholder: "Enter Account name",
                 },
-                {
-                  fieldname: "status",
-                  fieldtype: "Select",
-                  label: "Status",
-                  options: "Active\nInactive",
-                },
                 { fieldname: "app_id", fieldtype: "Data", label: "App ID", placeholder: "Enter App ID" },
               ],
             },
@@ -65,6 +59,18 @@ export function accountLayout(controller: AccountController): FormLayoutSchema {
                     on: {
                       change: (checked: boolean) => {
                         controller.doc.auto_read_receipts = checked ? 1 : 0;
+                      },
+                    },
+                  },
+                },
+                {
+                  fieldname: "disabled",
+                  fieldtype: "Check",
+                  label: "Disabled",
+                  ui: {
+                    on: {
+                      change: (checked: boolean) => {
+                        controller.doc.disabled = checked ? 1 : 0;
                       },
                     },
                   },

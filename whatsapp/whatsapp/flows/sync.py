@@ -31,7 +31,9 @@ def sync_flow(account_name: str, flow_id: str) -> None:
 
 
 def sync_active_accounts() -> None:
-	for account_name in frappe.get_all("WA Account", filters={"status": "Active"}, pluck="name"):
+	for account_name in frappe.get_all(
+		"WA Account", filters={"status": "Active", "disabled": 0}, pluck="name"
+	):
 		frappe.db.savepoint("flow_sync")
 		try:
 			FlowSync(account_name).sync_account()

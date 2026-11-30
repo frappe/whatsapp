@@ -224,10 +224,10 @@ class IntegrationTestDailyFlowSync(IntegrationTestCase):
 		self.assertTrue(frappe.db.exists("WA Flow", "2003"))
 		self.assertTrue(frappe.db.exists("WA Log", {"level": "Error", "account": failing}))
 
-	def test_inactive_accounts_are_skipped(self):
-		inactive = make_account(status="Inactive")
-		self.clients[business_id(inactive)] = FakeMeta()
-		self.clients[business_id(inactive)].add("2004", "Never synced")
+	def test_disabled_accounts_are_skipped(self):
+		disabled = make_account(disabled=1)
+		self.clients[business_id(disabled)] = FakeMeta()
+		self.clients[business_id(disabled)].add("2004", "Never synced")
 
 		sync_active_accounts()
 

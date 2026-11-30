@@ -146,6 +146,8 @@ class WAMessage(Document):
 			frappe.throw(_("Recipient is required"))
 		if not self.whatsapp_account:
 			frappe.throw(_("WhatsApp Account is required"))
+		if frappe.get_cached_value("WA Account", self.whatsapp_account, "disabled"):
+			frappe.throw(_("This WhatsApp account is disabled"))
 		self._check_profile_blocked()
 		if self.is_template and self.whatsapp_template:
 			self._validate_template_reference()
