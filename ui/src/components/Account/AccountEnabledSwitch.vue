@@ -33,17 +33,17 @@ function disable() {
 			Enabled
 		</span>
 	</div>
-	<Dialog v-model:open="confirming" title="Disable this account?" size="md">
+	<Dialog v-model:open="confirming" title="Pause this number" size="md">
 		<template #default>
 			<ul class="list-disc space-y-1.5 pl-5 text-p-base text-ink-gray-7">
-				<li>Nothing can be sent from this number.</li>
-				<li>The daily template and flow sync skips it.</li>
+				<li>You won't be able to send messages from this number.</li>
+				<li>New messages still arrive and are saved.</li>
 				<li>
-					Incoming messages are saved, but no automations, notifications or read receipts
-					run.
+					Automations, notifications, read receipts and the automatic daily sync are
+					paused until you turn it back on.
 				</li>
 			</ul>
-			<p class="mt-3 text-p-sm text-ink-gray-6">Save the account to apply it.</p>
+			<p class="mt-3 text-p-sm text-ink-gray-6">Changes apply when you save.</p>
 		</template>
 		<template #actions>
 			<div class="flex justify-end gap-2">
