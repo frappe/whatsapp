@@ -145,3 +145,16 @@ class TestDisconnectSurvivesRollback(IntegrationTestCase):
 		frappe.db.rollback()
 
 		self.assertEqual(frappe.db.get_value("WA Account", account, "status"), "Disconnected")
+
+
+class TestClientURL(IntegrationTestCase):
+	@patch("whatsapp.whatsapp.api.whatsapp.requests.request")
+	def test_empty_api_settings_call_meta(self, request):
+		request.return_value = MagicMock(status_code=200, text="{}")
+		client = WhatsApp(
+			frappe._dict(business_id="waba_1", access_token="token", base_url=None, api_version="")
+		)
+
+		client.unsubscribe_app()
+
+		self.assertEqual(request.call_args.args[1], "https://graph.facebook.com/v23.0/waba_1/subscribed_apps")

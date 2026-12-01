@@ -16,8 +16,9 @@ class WhatsApp:
 		self.app_id = args.app_id
 		self.access_token = args.access_token
 		self.phone_number_id = args.phone_number_id
-		self.base_url = getattr(args, "base_url", "https://graph.facebook.com")
-		self.api_version = getattr(args, "api_version", "v23.0")
+		# a WA Settings saved only by code (default_account) has these fields empty, not missing
+		self.base_url = args.get("base_url") or "https://graph.facebook.com"
+		self.api_version = args.get("api_version") or "v23.0"
 		self.account_name = getattr(args, "account_name", None)
 
 	def _request(self, method, endpoint, **kwargs):
