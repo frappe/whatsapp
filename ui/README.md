@@ -1,8 +1,8 @@
 # @whatsapp/ui
 
 Shared WhatsApp components for Frappe apps: the messages attached to one or more reference
-documents, drawn as a flat list in send order, the input that sends into it, and the account
-form an admin configures a number with.
+documents, drawn as a flat list in send order, the input that sends into it, and the settings
+panel an admin configures templates, Flows and numbers with.
 
 The package ships **raw `.vue`/`.ts` source** — there is no build step and no published
 bundle. The host app's bundler compiles it in place, so the host owns the toolchain,
@@ -179,6 +179,64 @@ notification (scroll to the bottom, close a drawer), not a request to perform th
 controller clears what the send consumed as soon as the send starts: a text send clears the
 draft, the attachment and the reply, a media send only the attachment and the reply, because
 its body was the caption and whatever is still typed in the box is a separate unsent message.
+
+### The settings panel
+
+`<WhatsAppSettings>` is the whole WhatsApp settings screen: tabs for Templates, Flows,
+Accounts and Advanced (the `WA Settings` single), with a page for each template and account.
+It loads and saves by itself, so a host only mounts it.
+
+```vue
+<script setup>
+import { WhatsAppSettings } from "@whatsapp/ui/Settings";
+
+const dirty = ref(false);
+const builderOpen = ref(false);
+</script>
+
+<template>
+  <WhatsAppSettings v-model:dirty="dirty" v-model:builder-open="builderOpen" />
+</template>
+```
+
+- **`initialTab`**: `templates` (the default), `flows`, `accounts` or `advanced`.
+- **`dirty`**: true while a page or the Advanced tab has unsaved changes. The panel asks before
+  its own Back drops them; the host uses `dirty` to guard its own navigation.
+- **`builderOpen`**: true while the Flow builder is open over the panel. A host that shows the
+  panel in a dialog stops that dialog from closing on an outside click while it is true.
+- **`headless`**: leaves out the panel's titles, back buttons and Save. A host that draws
+  them itself (a phone header) calls the exposed `back()`, `save()` and `discard()` and reads
+  `title`, `saving` and `view`.
+- **`actionsTarget`**: a selector the active tab's primary button (New template, New flow,
+  Add account, Save) teleports to, such as a phone action bar.
+- **`showAppendActions`**: `false` hides the account's Append Actions table, for a host that
+  manages its own rows.
+- **`#account-settings="{ doc, controller }"`**: more settings under the account form's Settings section; `controller` is the page's `useAccount()`, for `useAppendToggle`.
+- **`created(kind, name)`**: a template or an account was created.
+- **`newTemplate(referenceDoctype?)`** (exposed): opens a new template, for a picker on a
+  document that offers "create a template".
+
+The tabs follow the user's permissions, from `get_settings_permissions`, so a reader sees no
+New, Sync, Delete or Save. Strings go through the host's global `__`.
+
+**Templates** are listed with a search box, `@framework/ui`'s `Filter` (status, type,
+language, account, reference DocType, created on, created by) and Sync. The filters run on the
+server. Sync pulls each active account's templates from Meta.
+
+**Accounts**: deleting the default account is refused while others remain. An account that
+messages, contacts, templates or logs still link to cannot be deleted, so the panel lists what
+links to it and offers to disable it instead.
+
+**Webhooks**: Meta sends an account's events only when the app is subscribed to its WhatsApp
+Business Account (WABA). The account page shows whether it is, and its ⋯ menu checks,
+subscribes or removes the subscription. A save that creates the account or changes its
+Business ID, App ID or access token subscribes the app if it is not subscribed. Any other save
+leaves the subscription as it is, so a removed subscription stays removed. Removing it stops
+webhooks for every account on the same WABA, and the confirmation names them.
+
+The parts are exported too, for a host that lays them out itself: `TemplateList` with
+`useTemplateList()`, `AccountList` with `useAccountList()`, `WebhookStatus` (on a
+`useAccount()` controller) and `SettingsForm` with `useWhatsAppSettings()`.
 
 ### The account form
 
@@ -873,6 +931,20 @@ get_sendable_templates(reference_doctype, reference_docname, filters)
 create_template_and_push(doc_data, account_name)
 ```
 
+The settings panel also calls these, from `whatsapp.whatsapp.doctype.wa_account.wa_account`:
+
+```
+get_settings_permissions()
+get_account_usage(account)
+check_webhook_subscription(account)
+subscribe_webhook(account)
+unsubscribe_webhook(account)
+ensure_webhook_subscription(account)
+```
+
+`get_settings_permissions` and `get_account_usage` run the host's `whatsapp_access_guard`
+hooks.
+
 `references` travels as a **JSON string** — the app validates whitelisted arguments against
 their type annotations, and that parameter is annotated `str`, so a raw array is rejected
 before the method runs. `useMessages()` stringifies it for you.
@@ -994,10 +1066,6 @@ blanket rule is what kept this package fetch-free for longer than it should have
   width, unless a host fills it: this package knows a **sender name**, not a contact record.
 - **No message grouping.** Consecutive messages are not merged; the only structure the list
   imposes is a **day separator**.
-- **No account or settings management.** Choosing the WhatsApp account and enabling the
-  channel stay in the host (or the desk UI). Editing templates is desk-side too: point a
-  "create a template" affordance at `/app/wa-template/new`, or call the controller's
-  `createTemplate()`.
 
 ## Types
 
@@ -1015,6 +1083,11 @@ From `./Account`: `WhatsAppAccount`, `AppendAction`, `AccountController`, `UseAc
 `TemplateFormProps`, `TemplatePreviewProps`, `TemplateBodyEditorProps`, `FlowButtonEditorProps`,
 `FlowButtonChrome`, `FlowInput`, `ResponseAction`, `ResponseActionKind`, `ResponseMapping`,
 `FlowOutline`, `FlowOutlineAnswer`, `WhatsAppFlowOption`, `Loaded`.
+
+From `./Settings`: `SettingsTab`, `SettingsPermissions`, `WhatsAppSettingsDoc`,
+`WhatsAppSettingsController`. The list parts add `TemplateListRow`, `TemplateListApi`,
+`TemplateFilters`, `TemplateSyncResult` (from `./Template`) and `AccountListRow`,
+`AccountListApi`, `AccountUsage`, `WebhookState`, `WebhookAction` (from `./Account`).
 
 The generic helper components live beside them, under `./common`: `MediaPreviewDialogProps`,
 `ReactionPickerProps`. `MediaKind` and `MediaAttachment` come from the package root.
