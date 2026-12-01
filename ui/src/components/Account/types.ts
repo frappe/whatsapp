@@ -93,6 +93,13 @@ export interface AccountController {
    * table leaves them out; they are still saved with the account.
    */
   managedDoctypes: string[];
+  /** Meta's subscription state, null until checked; a save that changes the credentials subscribes and fills it. */
+  webhook: WebhookState | null;
+  webhookBusy: boolean;
+  /** These three throw Meta's refusal for the caller to show. */
+  checkWebhook(): Promise<void>;
+  subscribeWebhook(): Promise<void>;
+  unsubscribeWebhook(): Promise<void>;
 }
 
 export interface AccountFormProps {
@@ -108,3 +115,40 @@ export interface AppendActionsTableProps {
 /** The row a host's toggle adds when switched on; its mappings are the host's presets. */
 export type AppendToggleRow = Pick<AppendAction, "append_to" | "trigger_on"> &
   Partial<Pick<AppendAction, MappingSlot>>;
+
+/** Meta's answer on whether the app is subscribed to the account's WhatsApp Business Account. */
+export interface WebhookState {
+  subscribed: boolean;
+  subscribed_apps: { id?: string; name?: string }[];
+  /** Other accounts on the same WABA, whose webhooks a removal stops too. */
+  shared_with: string[];
+  /** "subscribed" when a save just subscribed the app. */
+  action?: "none" | "subscribed";
+  /** Why subscribing after a save failed; the account is saved regardless. */
+  error?: string;
+}
+
+export type WebhookAction = "check" | "subscribe" | "unsubscribe";
+
+export interface AccountListRow {
+  name: string;
+  account_name?: string;
+  phone_id?: string;
+  disabled?: 0 | 1;
+}
+
+export interface AccountUsage {
+  doctype: string;
+  count: number;
+}
+
+/** The server calls behind the accounts list; a story or test passes its own. */
+export interface AccountListApi {
+  list(): Promise<AccountListRow[]>;
+  defaultAccount(): Promise<string>;
+  setDefault(name: string): Promise<void>;
+  /** Records per doctype that still link to the account. */
+  usage(name: string): Promise<Record<string, number>>;
+  remove(name: string): Promise<void>;
+  disable(name: string): Promise<void>;
+}

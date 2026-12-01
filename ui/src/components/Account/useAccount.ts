@@ -7,8 +7,10 @@ import {
   type FieldOption,
   type MappingSlot,
   type UseAccountOptions,
+  type WebhookState,
   type WhatsAppAccount,
 } from "./types";
+import { credentialsChanged } from "./webhook";
 
 const DOCTYPE = "WA Account";
 const ACCOUNT_API = "whatsapp.whatsapp.doctype.wa_account.wa_account";
@@ -38,6 +40,8 @@ export function useAccount(options: UseAccountOptions = {}): AccountController {
   const loading = ref(false);
   const saving = ref(false);
   const error = ref<unknown>(null);
+  const webhook = ref<WebhookState | null>(null);
+  const webhookBusy = ref(false);
 
   const managedDoctypes = ref<string[]>([]);
   call<string[]>(`${ACCOUNT_API}.get_managed_append_doctypes`).then(
@@ -111,6 +115,8 @@ export function useAccount(options: UseAccountOptions = {}): AccountController {
   async function save(): Promise<string | null> {
     if (saving.value) return null;
     const name = docName.value;
+    const before = isNew.value ? null : (JSON.parse(loadedJson.value) as WhatsAppAccount);
+    const subscribe = credentialsChanged(before, doc.value);
     saving.value = true;
     error.value = null;
     try {
@@ -120,6 +126,7 @@ export function useAccount(options: UseAccountOptions = {}): AccountController {
       if (docName.value !== name) return saved.name!;
       docName.value = saved.name!;
       await reload();
+      if (subscribe && doc.value.business_id) ensureWebhook();
       return docName.value;
     } catch (e) {
       if (docName.value === name) error.value = e;
@@ -127,6 +134,24 @@ export function useAccount(options: UseAccountOptions = {}): AccountController {
     } finally {
       saving.value = false;
     }
+  }
+
+  /** Runs a webhook call for the current account; a call for an account since left is dropped. */
+  async function webhookCall(method: string, quiet = false) {
+    const name = docName.value;
+    webhookBusy.value = true;
+    try {
+      const state = await call<WebhookState>(`${ACCOUNT_API}.${method}`, { account: name });
+      if (docName.value === name) webhook.value = state;
+    } catch (e) {
+      if (!quiet) throw e;
+    } finally {
+      if (docName.value === name) webhookBusy.value = false;
+    }
+  }
+
+  function ensureWebhook() {
+    return webhookCall("ensure_webhook_subscription", true);
   }
 
   async function setAppendTo(row: AppendAction, doctype: string | null) {
@@ -139,6 +164,8 @@ export function useAccount(options: UseAccountOptions = {}): AccountController {
     () => toValue(options.name) || "",
     (name) => {
       docName.value = name;
+      webhook.value = null;
+      webhookBusy.value = false;
       reload();
     },
     { immediate: true }
@@ -156,5 +183,10 @@ export function useAccount(options: UseAccountOptions = {}): AccountController {
     setAppendTo,
     optionsFor,
     managedDoctypes,
+    webhook,
+    webhookBusy,
+    checkWebhook: () => webhookCall("check_webhook_subscription"),
+    subscribeWebhook: () => webhookCall("subscribe_webhook"),
+    unsubscribeWebhook: () => webhookCall("unsubscribe_webhook"),
   }) as AccountController;
 }
