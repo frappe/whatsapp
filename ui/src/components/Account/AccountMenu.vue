@@ -66,8 +66,7 @@ async function unsubscribe() {
 
 // What a save that changed the credentials did, since there is no status on the page.
 watch(state, (value) => {
-	if (value?.error)
-		toast.error(__("Saved, but Meta refused the subscription: {0}", [value.error]));
+	if (value?.error) toast.error(__("Account saved. {0}", [value.error]));
 	else if (value?.action === "subscribed") toast.success(__("Subscribed the app to the WABA"));
 });
 
