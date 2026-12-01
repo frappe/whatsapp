@@ -25,6 +25,10 @@
       "import": "./src/components/FlowBuilder/index.ts",
       "types": "./src/components/FlowBuilder/index.ts"
     },
+    "./Settings": {
+      "import": "./src/components/Settings/index.ts",
+      "types": "./src/components/Settings/index.ts"
+    },
     "./common": {
       "import": "./src/components/common/index.ts",
       "types": "./src/components/common/index.ts"
