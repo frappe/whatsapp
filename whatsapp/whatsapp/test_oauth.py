@@ -8,6 +8,7 @@ from frappe.utils import add_days, set_request
 
 from whatsapp.install import disconnect_meta_accounts
 from whatsapp.whatsapp import oauth
+from whatsapp.whatsapp.doctype.wa_account.wa_account import WAAccount
 
 V2 = {"pilot_endpoint": "http://pilot.test", "pilot_auth_token": "pt"}
 NOT_V2 = {"pilot_endpoint": None, "pilot_auth_token": None}
@@ -544,3 +545,24 @@ class TestRefreshTokens(IntegrationTestCase):
 
 		tokens = {a.name: a.get_password("access_token") for a in (first, second)}
 		self.assertEqual(sorted(tokens.values()), ["new-token", "old-token"])
+
+	def test_a_failed_save_is_logged_and_the_next_account_still_refreshes(self):
+		soon = add_days(None, 5)
+		stale = make_account("Stale", "waba_oauth_1", connected_with_meta=1, token_expires_on=soon)
+		renewed = make_account("Renewed", "waba_oauth_2", connected_with_meta=1, token_expires_on=soon)
+
+		def validate_append_actions(doc):
+			if doc.name == stale.name:
+				frappe.throw("Message Text 'custom_note' does not exist on Lead")
+
+		with patch.object(WAAccount, "validate_append_actions", validate_append_actions):
+			oauth.refresh_tokens()
+
+		self.assertEqual(stale.get_password("access_token"), "old-token")
+		self.assertEqual(renewed.get_password("access_token"), "new-token")
+		self.assertTrue(
+			frappe.db.exists(
+				"WA Log",
+				{"level": "Error", "account": stale.name, "message": ("like", "%custom_note%")},
+			)
+		)

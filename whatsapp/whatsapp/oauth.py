@@ -376,7 +376,14 @@ def _refresh_token(account) -> None:
 		return
 	account.access_token = token["access_token"]
 	account.token_expires_on = _expires_on(token)
-	account.save(ignore_permissions=True)  # a scheduled job: no user
+	try:
+		account.save(ignore_permissions=True)  # a scheduled job: no user
+	except frappe.ValidationError as e:
+		# e.g. a stale Append Action; the other accounts must still get their tokens
+		frappe.clear_last_message()
+		log(
+			"Error", "API", f"Could not save the new Meta token for {account.name}: {e}", account=account.name
+		)
 
 
 def _expires_on(token: dict):
