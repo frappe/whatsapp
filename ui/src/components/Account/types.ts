@@ -93,9 +93,11 @@ export interface AccountController {
    * table leaves them out; they are still saved with the account.
    */
   managedDoctypes: string[];
-  /** Meta's subscription state, null until checked; a save that changes the credentials subscribes and fills it. */
+  /** Meta's subscription state, null until checked; a save that changes the credentials fills it too. */
   webhook: WebhookState | null;
   webhookBusy: boolean;
+  /** What the last save did about the subscription, when it changed the credentials; null otherwise. */
+  subscribedOnSave: WebhookState | null;
   /** These two throw Meta's refusal for the caller to show. */
   checkWebhook(): Promise<void>;
   unsubscribeWebhook(): Promise<void>;

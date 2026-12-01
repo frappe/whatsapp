@@ -10,11 +10,11 @@ import type { AccountListRow, AccountUsage } from "./types";
 const props = defineProps<{ controller: AccountListSession; canWrite?: boolean }>();
 const emit = defineEmits<{ open: [name: string]; new: [] }>();
 
-const USAGE_LABELS: Record<string, string> = {
-	"WA Message": "Messages",
-	"WA Profile": "Contacts",
-	"WA Template": "Templates",
-	"WA Log": "Logs",
+const USAGE_LABELS: Record<string, () => string> = {
+	"WA Message": () => __("Messages"),
+	"WA Profile": () => __("Contacts"),
+	"WA Template": () => __("Templates"),
+	"WA Log": () => __("Logs"),
 };
 
 const deleting = shallowRef<AccountListRow | null>(null);
@@ -242,7 +242,7 @@ const dialogActions = computed(() => {
 							class="flex items-center justify-between text-p-sm"
 						>
 							<span class="text-ink-gray-5">{{
-								__(USAGE_LABELS[row.doctype] ?? row.doctype)
+								USAGE_LABELS[row.doctype]?.() ?? row.doctype
 							}}</span>
 							<span class="text-ink-gray-8">{{ row.count }}</span>
 						</div>

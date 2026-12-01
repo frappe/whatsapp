@@ -34,8 +34,16 @@ async function save() {
 	const saved = await account.save();
 	if (!saved) return false;
 	toast.success(wasNew ? __("Account created") : __("Account updated"));
+	reportSubscription();
 	if (wasNew) emit("created", saved);
 	return true;
+}
+
+/** There is no webhook status on the page, so a save that subscribed (or could not) says so. */
+function reportSubscription() {
+	const result = account.subscribedOnSave;
+	if (result?.error) toast.error(__("Webhooks are not set up: {0}", [result.error]));
+	else if (result?.action === "subscribed") toast.success(__("Subscribed the app to the WABA"));
 }
 
 defineExpose({
@@ -67,7 +75,7 @@ defineExpose({
 				<AccountMenu
 					v-if="editable && !account.isNew && !account.loading"
 					:controller="account"
-					@save="save"
+					:save="save"
 				/>
 			</template>
 		</SubpageHeader>

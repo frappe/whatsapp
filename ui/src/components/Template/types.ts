@@ -247,7 +247,8 @@ export interface TemplateSyncResult {
 
 /** The server calls behind the templates list; a story or test passes its own. */
 export interface TemplateListApi {
-  list(filters: TemplateFilters): Promise<TemplateListRow[]>;
+  /** `search` matches the label or the Meta name. */
+  list(filters: TemplateFilters, search: string): Promise<TemplateListRow[]>;
   remove(name: string): Promise<void>;
   accounts(): Promise<{ name: string }[]>;
   sync(account: string): Promise<{ total_synced: number; total_skipped: number }>;

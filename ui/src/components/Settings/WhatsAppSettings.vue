@@ -11,16 +11,14 @@ import { translate as __ } from "@framework/ui/utils/translate";
 import AccountList from "../Account/AccountList.vue";
 import { useAccountList } from "../Account/useAccountList";
 import type { AccountController, WhatsAppAccount } from "../Account/types";
-import { FLOW_BUILDER_CHROME } from "../FlowBuilder/chrome";
 import FlowList from "../FlowBuilder/FlowList.vue";
 import NewFlowDialog from "../FlowBuilder/NewFlowDialog.vue";
 import { useFlowList } from "../FlowBuilder/useFlowBuilder";
 import type { FlowListSession } from "../FlowBuilder/listSession";
-import { FLOW_BUTTON_CHROME } from "../Template/flowChrome";
 import TemplateList from "../Template/TemplateList.vue";
 import { useTemplateList } from "../Template/useTemplateList";
 import AccountPage from "./AccountPage.vue";
-import { translateChrome } from "./chrome";
+import { builderChrome as translatedBuilderChrome, buttonChrome } from "./chromeTranslations";
 import FlowBuilderDialog from "./FlowBuilderDialog.vue";
 import SettingsForm from "./SettingsForm.vue";
 import { serverErrorMessage } from "../../utils/serverError";
@@ -43,7 +41,10 @@ const props = withDefaults(
 const emit = defineEmits<{ created: [kind: "template" | "account", name: string] }>();
 defineSlots<{
 	/** More account settings, under the form's Settings section. */
-	"account-settings"?: (props: { doc: WhatsAppAccount; controller: AccountController }) => unknown;
+	"account-settings"?: (props: {
+		doc: WhatsAppAccount;
+		controller: AccountController;
+	}) => unknown;
 }>();
 
 /** True while a page or the Advanced tab has unsaved changes, for the host to guard its own navigation. */
@@ -80,8 +81,8 @@ call<SettingsPermissions>(
 const can = (doctype: keyof SettingsPermissions, ptype: "read" | "write") =>
 	Boolean(permissions.value?.[doctype]?.[ptype]);
 
-const builderChrome = translateChrome(FLOW_BUILDER_CHROME);
-const flowChrome = translateChrome(FLOW_BUTTON_CHROME);
+const builderChrome = translatedBuilderChrome();
+const flowChrome = buttonChrome();
 
 const templates = useTemplateList();
 const accounts = useAccountList();

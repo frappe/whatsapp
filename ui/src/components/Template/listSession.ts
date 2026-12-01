@@ -4,12 +4,13 @@ import type { TemplateFilters, TemplateListApi, TemplateListRow, TemplateSyncRes
 export class TemplateListSession {
   rows: TemplateListRow[] = [];
   filters: TemplateFilters = [];
+  search = "";
   loading = false;
   loaded = false;
   error: unknown = null;
   syncing = false;
   syncedAt: number | null = null;
-  /** From the last unfiltered load, so filtering does not add or drop the Account column. */
+  /** From the last unfiltered load, so filtering or searching does not add or drop the Account column. */
   multipleAccounts = false;
   private latest = 0;
 
@@ -20,16 +21,21 @@ export class TemplateListSession {
     return this.load();
   }
 
+  setSearch(query: string) {
+    this.search = query.trim();
+    return this.load();
+  }
+
   async load() {
     const request = ++this.latest;
     this.loading = true;
     this.error = null;
     try {
-      const rows = await this.api.list(this.filters);
+      const rows = await this.api.list(this.filters, this.search);
       if (request !== this.latest) return;
       this.rows = rows;
       this.loaded = true;
-      if (!this.filters.length) this.multipleAccounts = new Set(rows.map((r) => r.whatsapp_account)).size > 1;
+      if (!this.filters.length && !this.search) this.multipleAccounts = new Set(rows.map((r) => r.whatsapp_account)).size > 1;
     } catch (e) {
       if (request === this.latest) this.error = e;
     } finally {

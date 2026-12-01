@@ -8,6 +8,7 @@ import type { FilterCondition } from "@framework/ui/components/Filter";
 import { translate as __ } from "@framework/ui/utils/translate";
 import ConfirmDeleteButton from "../common/ConfirmDeleteButton.vue";
 import { serverErrorMessage } from "../../utils/serverError";
+import { TEMPLATE_LIST_LIMIT } from "./listApi";
 import { TEMPLATE_STATUS_THEME } from "./status";
 import type { TemplateListSession } from "./listSession";
 import type { TemplateFilters, TemplateListRow } from "./types";
@@ -31,6 +32,7 @@ const { width } = useElementSize(root);
 const compact = computed(() => width.value > 0 && width.value < 640);
 
 const search = ref("");
+watch(search, (query) => props.controller.setSearch(query));
 const conditions = ref<FilterCondition[]>([]);
 watch(
 	conditions,
@@ -40,19 +42,11 @@ watch(
 	}
 );
 
-const filtering = computed(() => Boolean(search.value.trim() || props.controller.filters.length));
+const filtering = computed(() =>
+	Boolean(props.controller.search || props.controller.filters.length)
+);
 const firstLoad = computed(() => !props.controller.loaded && !props.controller.error);
 const multipleAccounts = computed(() => props.controller.multipleAccounts);
-
-const rows = computed(() => {
-	const query = search.value.trim().toLowerCase();
-	if (!query) return props.controller.rows;
-	return props.controller.rows.filter((row) =>
-		[row.template_label, row.template_name].some((value) =>
-			value?.toLowerCase().includes(query)
-		)
-	);
-});
 
 const columns = computed(() => {
 	const widths = compact.value
@@ -133,7 +127,7 @@ async function remove(row: TemplateListRow) {
 		</div>
 
 		<div
-			v-else-if="controller.loaded && !rows.length && filtering"
+			v-else-if="controller.loaded && !controller.rows.length && filtering"
 			class="flex flex-col items-center gap-3 py-16 text-center"
 		>
 			<p class="text-base-medium text-ink-gray-8">{{ __("No templates match") }}</p>
@@ -141,7 +135,7 @@ async function remove(row: TemplateListRow) {
 		</div>
 
 		<div
-			v-else-if="controller.loaded && !rows.length"
+			v-else-if="controller.loaded && !controller.rows.length"
 			class="flex flex-col items-center gap-3 py-16 text-center"
 		>
 			<div class="flex size-12 items-center justify-center rounded-full bg-surface-gray-2">
@@ -204,7 +198,7 @@ async function remove(row: TemplateListRow) {
 					</ListRow>
 				</template>
 			</ListRows>
-			<ListRows v-else :items="rows">
+			<ListRows v-else :items="controller.rows">
 				<template #default="{ item, value }">
 					<ListRow :value="value" @click="emit('open', (item as TemplateListRow).name)">
 						<ListCell>
@@ -252,6 +246,13 @@ async function remove(row: TemplateListRow) {
 				</template>
 			</ListRows>
 		</List>
+		<p v-if="controller.rows.length >= TEMPLATE_LIST_LIMIT" class="text-sm text-ink-gray-5">
+			{{
+				__("Showing the {0} most recently updated. Search or filter to find the others.", [
+					TEMPLATE_LIST_LIMIT,
+				])
+			}}
+		</p>
 		<p v-if="controller.syncedAt" class="text-sm text-ink-gray-5">
 			{{ __("Synced {0}", [dayjsLocal(controller.syncedAt).fromNow()]) }}
 		</p>

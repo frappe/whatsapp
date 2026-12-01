@@ -6,9 +6,11 @@ import { serverErrorMessage } from "../../utils/serverError";
 import { accountMenu } from "./webhook";
 import type { AccountAction, AccountController } from "./types";
 
-const props = defineProps<{ controller: AccountController }>();
-/** After Disable or Enable changes the account, for the page to save it. */
-const emit = defineEmits<{ save: [] }>();
+const props = defineProps<{
+	controller: AccountController;
+	/** Saves the account after Disable or Enable; resolves to false when the save failed. */
+	save: () => Promise<boolean>;
+}>();
 
 const confirming = ref<"disable" | "unsubscribe" | null>(null);
 const state = computed(() => props.controller.webhook);
@@ -37,10 +39,11 @@ function select(action: AccountAction) {
 	confirming.value = action;
 }
 
-function setDisabled(value: 0 | 1) {
+async function setDisabled(value: 0 | 1) {
+	const previous = props.controller.doc.disabled;
 	props.controller.doc.disabled = value;
 	confirming.value = null;
-	emit("save");
+	if (!(await props.save())) props.controller.doc.disabled = previous;
 }
 
 async function check() {
@@ -63,12 +66,6 @@ async function unsubscribe() {
 		confirming.value = null;
 	}
 }
-
-// What a save that changed the credentials did, since there is no status on the page.
-watch(state, (value) => {
-	if (value?.error) toast.error(__("Account saved. {0}", [value.error]));
-	else if (value?.action === "subscribed") toast.success(__("Subscribed the app to the WABA"));
-});
 
 // Unsubscribe shows only once Meta says the app is subscribed, so ask once the account loads.
 watch(
