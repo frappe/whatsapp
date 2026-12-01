@@ -4,7 +4,7 @@ from urllib.parse import parse_qs, urlparse
 import frappe
 from frappe.core.doctype.user_permission.test_user_permission import create_user
 from frappe.tests import IntegrationTestCase
-from frappe.utils import set_request
+from frappe.utils import add_days, set_request
 
 from whatsapp.install import disconnect_meta_accounts
 from whatsapp.whatsapp import oauth
@@ -26,6 +26,7 @@ def relayed(waba_id: str = "waba_oauth_1", phone_id: str = "phone_oauth_1") -> d
 		"phone_id": phone_id,
 		"pin": "123456",
 		"webhook_secret": "route-secret",
+		"expires_in": 5184000,
 	}
 
 
@@ -166,6 +167,7 @@ class TestCallback(IntegrationTestCase):
 			("fc-app", "waba_oauth_1", "Active", 1),
 		)
 		self.assertEqual(account.get_password("access_token"), "meta-token")
+		self.assertAlmostEqual((account.token_expires_on - frappe.utils.now_datetime()).days, 59, delta=1)
 		self.assertEqual(account.get_password("two_step_pin"), "123456")
 		self.assertEqual(account.get_password("webhook_secret"), "route-secret")
 		self.assertEqual(
@@ -244,7 +246,8 @@ class TestCallback(IntegrationTestCase):
 		self.assertEqual(landed()["whatsapp_connect"], "wrong_waba")
 		path, data = self.pilot.call_args.args
 		self.assertEqual(
-			(path, data), (pilot_path("disconnect", "meta_webhook"), {"waba_id": "waba_oauth_1"})
+			(path, data),
+			(pilot_path("disconnect", "meta_webhook"), {"waba_id": "waba_oauth_1"}),
 		)
 
 	def test_a_refused_reconnect_keeps_the_new_secrets_of_the_waba_signed_in_to(self):
@@ -420,7 +423,8 @@ class TestDeleteMetaAccount(IntegrationTestCase):
 
 		self.client.return_value.unsubscribe_app.assert_called_once_with()
 		self.pilot.assert_called_once_with(
-			pilot_path("disconnect", "meta_webhook"), {"waba_id": "waba_oauth_delete"}
+			pilot_path("disconnect", "meta_webhook"),
+			{"waba_id": "waba_oauth_delete"},
 		)
 
 	def test_a_central_failure_does_not_stop_the_delete(self):
@@ -445,8 +449,7 @@ def make_account(name: str, business_id: str, **values):
 		doctype="WA Account",
 		account_name=f"_Test OAuth {name}",
 		business_id=business_id,
-		access_token="old-token",
-		**{"status": "Active", "phone_id": f"phone {name}"} | values,
+		**{"status": "Active", "phone_id": f"phone {name}", "access_token": "old-token"} | values,
 	).insert()
 
 
@@ -484,3 +487,60 @@ class TestUninstall(IntegrationTestCase):
 			"Couldn't stop Frappe Cloud relaying the webhooks of WABA waba_oauth_down",
 			[c.args[0] for c in log_error.call_args_list],
 		)
+
+
+class TestRefreshTokens(IntegrationTestCase):
+	def setUp(self):
+		self.enterContext(patch.dict(frappe.conf, V2))
+		self.pilot: MagicMock = self.enterContext(
+			patch.object(
+				oauth.PilotClient, "post", return_value={"access_token": "new-token", "expires_in": 5184000}
+			)
+		)
+		frappe.db.delete("WA Account", {"business_id": ("like", "waba_oauth%")})
+		# only this test's accounts are due
+		frappe.db.set_value("WA Account", {"connected_with_meta": 1}, "connected_with_meta", 0)
+
+	def test_refresh_renews_only_meta_tokens_that_expire_soon(self):
+		soon = make_account("Soon", "waba_oauth_1", connected_with_meta=1, token_expires_on=add_days(None, 5))
+		never = make_account("Never", "waba_oauth_2", connected_with_meta=1)
+		later = make_account(
+			"Later", "waba_oauth_3", connected_with_meta=1, token_expires_on=add_days(None, 40)
+		)
+		# a new token makes an account Active on save, so it is Disconnected afterwards
+		make_account("Disconnected", "waba_oauth_4", connected_with_meta=1).db_set("status", "Disconnected")
+		make_account("Manual", "waba_oauth_5")
+
+		oauth.refresh_tokens()
+
+		sent = [c.args[1] for c in self.pilot.call_args_list if c.args[0] == pilot_path("relay_token")]
+		self.assertEqual(
+			sent,
+			[{"provider": "meta", "grant_type": "refresh_token", "refresh_token": "old-token"}],
+		)
+		soon.reload()
+		self.assertEqual(soon.get_password("access_token"), "new-token")
+		self.assertGreater(soon.token_expires_on, add_days(None, 59))
+		for account in (never, later):
+			account.reload()
+			self.assertEqual(account.get_password("access_token"), "old-token")
+
+	def test_a_refused_refresh_keeps_the_token_and_the_next_account_still_refreshes(self):
+		soon = add_days(None, 5)
+		first = make_account("Refused", "waba_oauth_1", connected_with_meta=1, token_expires_on=soon)
+		second = make_account("Renewed", "waba_oauth_2", connected_with_meta=1, token_expires_on=soon)
+		replies = iter(
+			[frappe.ValidationError("expired"), {"access_token": "new-token", "expires_in": 5184000}]
+		)
+
+		def reply(path, data):
+			result = next(replies)
+			if isinstance(result, Exception):
+				raise result
+			return result
+
+		self.pilot.side_effect = reply
+		oauth.refresh_tokens()
+
+		tokens = {a.name: a.get_password("access_token") for a in (first, second)}
+		self.assertEqual(sorted(tokens.values()), ["new-token", "old-token"])

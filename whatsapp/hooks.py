@@ -174,7 +174,10 @@ before_uninstall = [
 # ---------------
 
 scheduler_events = {
-	"daily": ["whatsapp.whatsapp.doctype.wa_template.wa_template.sync_all"],
+	"daily": [
+		"whatsapp.whatsapp.doctype.wa_template.wa_template.sync_all",
+		"whatsapp.whatsapp.oauth.refresh_tokens",
+	],
 }
 
 # Testing

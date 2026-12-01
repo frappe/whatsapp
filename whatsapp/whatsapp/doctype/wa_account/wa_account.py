@@ -41,6 +41,7 @@ class WAAccount(Document):
 		connected_with_meta: DF.Check
 		phone_id: DF.Data | None
 		status: DF.Literal["Active", "Inactive", "Disconnected"]
+		token_expires_on: DF.Datetime | None
 		two_step_pin: DF.Password | None
 		webhook_secret: DF.Password | None
 	# end: auto-generated types

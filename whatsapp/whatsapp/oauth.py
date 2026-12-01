@@ -12,6 +12,7 @@ import frappe
 from frappe import _
 from frappe.integrations.frappe_providers.cloud_settings import PilotClient, is_v2_site
 from frappe.model.naming import append_number_if_name_exists
+from frappe.utils import add_to_date, now_datetime
 from frappe.utils.caching import redis_cache
 from frappe.utils.data import escape_html, get_host_name_from_request
 from frappe.utils.password import set_encrypted_password
@@ -290,6 +291,7 @@ def _save_account(token: dict, wa_account: str | None) -> tuple[str, str]:
 			"two_step_pin": token["pin"],
 			"webhook_secret": token["webhook_secret"],
 			"connected_with_meta": 1,
+			"token_expires_on": _expires_on(token),
 			"status": "Active",
 		}
 	)
@@ -339,6 +341,46 @@ def _disconnect_unused(waba_id: str) -> None:
 	"""Central already routed the WABA signed in to here; drop that route if no account uses it."""
 	if not frappe.db.exists("WA Account", {"business_id": waba_id}):
 		disconnect(waba_id)
+
+
+def refresh_tokens() -> None:
+	"""Daily: a new 60-day Meta token for each account whose token expires in the next 10 days. A token
+	with no expiry never expires, so it is skipped. A failure is tried again the next day; an expired
+	token then marks the account Disconnected (`WhatsApp._disconnect_on_expired_token`)."""
+	accounts = frappe.get_all(
+		"WA Account",
+		filters=[
+			["connected_with_meta", "=", 1],
+			["status", "!=", "Disconnected"],
+			# Frappe reads an empty date as 0001-01-01 in "<", so a token that never expires needs "is set"
+			["token_expires_on", "is", "set"],
+			["token_expires_on", "<", add_to_date(None, days=10)],
+		],
+		pluck="name",
+	)
+	for account in accounts:
+		_refresh_token(frappe.get_doc("WA Account", account))
+
+
+def _refresh_token(account) -> None:
+	try:
+		token = call_central_method(
+			"relay_token",
+			provider=PROVIDER,
+			grant_type="refresh_token",
+			refresh_token=account.get_password("access_token"),
+		)
+	except frappe.ValidationError as e:
+		frappe.clear_last_message()
+		log("Warning", "API", f"Could not get a new Meta token for {account.name}: {e}", account=account.name)
+		return
+	account.access_token = token["access_token"]
+	account.token_expires_on = _expires_on(token)
+	account.save(ignore_permissions=True)  # a scheduled job: no user
+
+
+def _expires_on(token: dict):
+	return add_to_date(now_datetime(), seconds=token["expires_in"]) if token.get("expires_in") else None
 
 
 def _refusal(error: str) -> str:
