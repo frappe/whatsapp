@@ -3,9 +3,8 @@ import { computed } from "vue";
 import { Button, LoadingIndicator, toast } from "frappe-ui";
 import { serverErrorMessage } from "../../utils/serverError";
 import { translate as __ } from "@framework/ui/utils/translate";
-import AccountEnabledSwitch from "../Account/AccountEnabledSwitch.vue";
 import AccountForm from "../Account/AccountForm.vue";
-import WebhookStatus from "../Account/WebhookStatus.vue";
+import AccountMenu from "../Account/AccountMenu.vue";
 import { useAccount } from "../Account/useAccount";
 import type { AccountController, WhatsAppAccount } from "../Account/types";
 import SubpageHeader from "./SubpageHeader.vue";
@@ -57,16 +56,18 @@ defineExpose({
 			:indicator="
 				account.isDirty && !account.isNew ? { label: 'Not Saved', theme: 'amber' } : null
 			"
-			:show-save="editable && (account.isDirty || account.isNew)"
+			:show-save="editable && !account.loading"
+			:save-disabled="!account.isDirty && !account.isNew"
 			:saving="account.saving"
 			:save-label="account.isNew ? __('Create') : __('Save')"
 			@back="emit('back')"
 			@save="save"
 		>
-			<template #actions>
-				<AccountEnabledSwitch
-					v-if="!account.isNew && !account.loading"
+			<template #menu>
+				<AccountMenu
+					v-if="editable && !account.isNew && !account.loading"
 					:controller="account"
+					@save="save"
 				/>
 			</template>
 		</SubpageHeader>
@@ -87,7 +88,6 @@ defineExpose({
 		</div>
 		<!-- p-1/-m-1 leaves room for a focused control's ring at the scroll box's edge. -->
 		<div v-else class="-m-1 flex flex-1 flex-col gap-6 overflow-y-auto p-1">
-			<WebhookStatus :controller="account" :can-write="canWrite" />
 			<AccountForm :controller="account" :show-append-actions="showAppendActions">
 				<template v-if="$slots.settings" #settings="{ doc }">
 					<slot name="settings" :doc="doc" :controller="account" />

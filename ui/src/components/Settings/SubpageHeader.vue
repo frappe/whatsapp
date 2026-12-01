@@ -8,6 +8,8 @@ defineProps<{
 	/** A status badge beside the title; "Not Saved" takes its place while there are changes. */
 	indicator?: TemplateIndicator | null;
 	showSave?: boolean;
+	/** Keeps Save in place but inactive, so the header does not shift as changes come and go. */
+	saveDisabled?: boolean;
 	saving?: boolean;
 	saveLabel?: string;
 	/** Draws only the actions, teleported to `actionsTarget`, for a host that draws the rest. */
@@ -19,7 +21,10 @@ const emit = defineEmits<{ back: []; save: [] }>();
 
 <template>
 	<Teleport v-if="headless" defer :to="actionsTarget || 'body'" :disabled="!actionsTarget">
-		<slot v-if="actionsTarget" name="actions" />
+		<template v-if="actionsTarget">
+			<slot name="actions" />
+			<slot name="menu" />
+		</template>
 	</Teleport>
 	<div v-else class="flex items-center justify-between gap-4">
 		<div class="flex min-w-0 items-center gap-2">
@@ -44,10 +49,12 @@ const emit = defineEmits<{ back: []; save: [] }>();
 			<Button
 				v-if="showSave"
 				variant="solid"
+				:disabled="saveDisabled"
 				:loading="saving"
 				:label="saveLabel || __('Save')"
 				@click="emit('save')"
 			/>
+			<slot name="menu" />
 		</div>
 	</div>
 </template>

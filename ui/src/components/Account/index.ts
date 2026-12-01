@@ -2,7 +2,7 @@ export { default as AccountForm } from "./AccountForm.vue";
 export { default as AccountEnabledSwitch } from "./AccountEnabledSwitch.vue";
 export { default as AppendActionsTable } from "./AppendActionsTable.vue";
 export { default as AccountList } from "./AccountList.vue";
-export { default as WebhookStatus } from "./WebhookStatus.vue";
+export { default as AccountMenu } from "./AccountMenu.vue";
 export { useAccountList } from "./useAccountList";
 export { AccountListSession } from "./listSession";
 export { frappeAccountListApi } from "./listApi";
@@ -22,7 +22,7 @@ export type {
   FieldOption,
   MappingSlot,
   UseAccountOptions,
-  WebhookAction,
+  AccountAction,
   WebhookState,
   WhatsAppAccount,
 } from "./types";

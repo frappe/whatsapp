@@ -186,7 +186,6 @@ export function useAccount(options: UseAccountOptions = {}): AccountController {
     webhook,
     webhookBusy,
     checkWebhook: () => webhookCall("check_webhook_subscription"),
-    subscribeWebhook: () => webhookCall("subscribe_webhook"),
     unsubscribeWebhook: () => webhookCall("unsubscribe_webhook"),
   }) as AccountController;
 }

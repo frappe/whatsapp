@@ -227,15 +227,17 @@ server. Sync pulls each active account's templates from Meta.
 messages, contacts, templates or logs still link to cannot be deleted, so the panel lists what
 links to it and offers to disable it instead.
 
-**Webhooks**: Meta sends an account's events only when the app is subscribed to its WhatsApp
-Business Account (WABA). The account page shows whether it is, and its ⋯ menu checks,
-subscribes or removes the subscription. A save that creates the account or changes its
-Business ID, App ID or access token subscribes the app if it is not subscribed. Any other save
-leaves the subscription as it is, so a removed subscription stays removed. Removing it stops
+**Account page**: Save stays in the header, inactive until something changes. Its ⋯ menu has
+Disable (or Enable), which asks first and then saves, and Check subscription. Meta sends an
+account's events only when the app is subscribed to its WhatsApp Business Account (WABA), so the
+menu also shows Unsubscribe from Meta, but only once Meta says the app is subscribed. A save that
+creates the account or changes its Business ID, App ID or access token subscribes the app if it
+is not subscribed, and a toast says so or says why Meta refused. Any other save leaves the
+subscription as it is, so an unsubscribed account stays unsubscribed. Unsubscribing stops
 webhooks for every account on the same WABA, and the confirmation names them.
 
 The parts are exported too, for a host that lays them out itself: `TemplateList` with
-`useTemplateList()`, `AccountList` with `useAccountList()`, `WebhookStatus` (on a
+`useTemplateList()`, `AccountList` with `useAccountList()`, `AccountMenu` (on a
 `useAccount()` controller) and `SettingsForm` with `useWhatsAppSettings()`.
 
 ### The account form
@@ -1087,7 +1089,7 @@ From `./Account`: `WhatsAppAccount`, `AppendAction`, `AccountController`, `UseAc
 From `./Settings`: `SettingsTab`, `SettingsPermissions`, `WhatsAppSettingsDoc`,
 `WhatsAppSettingsController`. The list parts add `TemplateListRow`, `TemplateListApi`,
 `TemplateFilters`, `TemplateSyncResult` (from `./Template`) and `AccountListRow`,
-`AccountListApi`, `AccountUsage`, `WebhookState`, `WebhookAction` (from `./Account`).
+`AccountListApi`, `AccountUsage`, `WebhookState`, `AccountAction` (from `./Account`).
 
 The generic helper components live beside them, under `./common`: `MediaPreviewDialogProps`,
 `ReactionPickerProps`. `MediaKind` and `MediaAttachment` come from the package root.

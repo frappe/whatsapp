@@ -1,4 +1,4 @@
-import type { WebhookAction, WebhookState, WhatsAppAccount } from "./types";
+import type { AccountAction, WebhookState, WhatsAppAccount } from "./types";
 
 const CREDENTIAL_FIELDS = ["business_id", "app_id", "access_token"] as const;
 
@@ -11,8 +11,11 @@ export function credentialsChanged(before: WhatsAppAccount | null, after: WhatsA
   return CREDENTIAL_FIELDS.some((field) => (before[field] || "") !== (after[field] || ""));
 }
 
-export function webhookMenu(account: WhatsAppAccount, state: WebhookState | null): WebhookAction[] {
-  if (!account.business_id) return [];
-  if (!state) return ["check"];
-  return ["check", state.subscribed ? "unsubscribe" : "subscribe"];
+/** The account page's ⋯ menu. Unsubscribe shows only once Meta has said the app is subscribed. */
+export function accountMenu(account: WhatsAppAccount, state: WebhookState | null): AccountAction[] {
+  const actions: AccountAction[] = [account.disabled ? "enable" : "disable"];
+  if (!account.business_id) return actions;
+  actions.push("check");
+  if (state?.subscribed) actions.push("unsubscribe");
+  return actions;
 }

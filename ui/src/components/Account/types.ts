@@ -96,9 +96,8 @@ export interface AccountController {
   /** Meta's subscription state, null until checked; a save that changes the credentials subscribes and fills it. */
   webhook: WebhookState | null;
   webhookBusy: boolean;
-  /** These three throw Meta's refusal for the caller to show. */
+  /** These two throw Meta's refusal for the caller to show. */
   checkWebhook(): Promise<void>;
-  subscribeWebhook(): Promise<void>;
   unsubscribeWebhook(): Promise<void>;
 }
 
@@ -128,7 +127,7 @@ export interface WebhookState {
   error?: string;
 }
 
-export type WebhookAction = "check" | "subscribe" | "unsubscribe";
+export type AccountAction = "disable" | "enable" | "check" | "unsubscribe";
 
 export interface AccountListRow {
   name: string;
