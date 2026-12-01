@@ -9,6 +9,7 @@ const props = withDefaults(defineProps<MessageListProps>(), {
 	messages: () => [],
 	rowClass: "",
 	canReply: true,
+	windowOpen: true,
 	senderName: "Contact",
 	youLabel: "You",
 	reactedByLabel: "Reacted by",
@@ -22,6 +23,12 @@ const props = withDefaults(defineProps<MessageListProps>(), {
 	todayLabel: "Today",
 	yesterdayLabel: "Yesterday",
 	reactionEmojis: () => REACTION_EMOJIS,
+	flowSubmittedLabel: "Form submitted",
+	flowSensitiveLabel: "Hidden: the form marks this answer as sensitive",
+	flowYesLabel: "Yes",
+	flowNoLabel: "No",
+	flowOneFileLabel: "1 file",
+	flowFilesLabel: "{0} files",
 });
 
 const emit = defineEmits<{
@@ -179,19 +186,26 @@ onBeforeUnmount(() => {
 
 					<MessageBubble
 						:message="row.message"
-						:can-reply="canReply"
+						:can-reply="canReply && windowOpen"
 						:sender-name="senderName"
 						:you-label="youLabel"
 						:reacted-by-label="reactedByLabel"
 						:reply-label="replyLabel"
 						:replying-to-label="replyingToLabel"
 						:failed-message-label="failedMessageLabel"
+						:flow-submitted-label="flowSubmittedLabel"
+						:flow-sensitive-label="flowSensitiveLabel"
+						:flow-yes-label="flowYesLabel"
+						:flow-no-label="flowNoLabel"
+						:flow-one-file-label="flowOneFileLabel"
+						:flow-files-label="flowFilesLabel"
 						@reply="emit('reply', $event)"
 						@jump-to="scrollToMessage"
 					>
 						<!-- the bubble owns the reveal and the Failed guard for this whole pair -->
 						<template #actions>
 							<ReactionPicker
+								v-if="windowOpen"
 								:emojis="reactionEmojis"
 								:selected="ownReaction(row.message)"
 								@select="
@@ -207,7 +221,11 @@ onBeforeUnmount(() => {
 									</template>
 								</Button>
 							</ReactionPicker>
-							<slot name="actions" :message="row.message" />
+							<slot
+								name="actions"
+								:message="row.message"
+								:window-open="windowOpen"
+							/>
 						</template>
 					</MessageBubble>
 				</li>

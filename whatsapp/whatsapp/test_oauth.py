@@ -226,7 +226,7 @@ class TestCallback(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_value("WA Account", {"phone_id": "phone_oauth_1"}), account.name)
 
 	def test_reconnect_updates_the_same_account(self):
-		account = make_account("Reconnect", "waba_oauth_1", status="Inactive")
+		account = make_account("Reconnect", "waba_oauth_1", status="Disconnected")
 
 		oauth.callback(state=self.note(account.name), code="the-code")
 

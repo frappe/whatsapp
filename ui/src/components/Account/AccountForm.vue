@@ -12,7 +12,7 @@ import type { AccountFormProps } from "./types";
 const props = withDefaults(defineProps<AccountFormProps>(), { showAppendActions: true });
 
 defineSlots<{
-	/** host settings, rendered in the Settings section under Auto Send Read Receipts */
+	/** host settings, spaced as further fields of the Settings section under Auto Send Read Receipts */
 	settings?: (props: { doc: AccountFormProps["controller"]["doc"] }) => unknown;
 }>();
 
@@ -54,8 +54,15 @@ const errorMessage = computed(() => serverErrorMessage(props.controller.error));
 				<ConnectWithMetaButton :account="controller.doc.name" variant="solid" />
 			</template>
 		</Alert>
+		<Alert
+			v-if="controller.doc.disabled"
+			theme="amber"
+			title="This number is paused. Incoming messages are saved, but nothing is sent."
+			class="mb-5"
+			data-testid="whatsapp-account-disabled"
+		/>
 		<FormLayout v-model:doc="controller.doc" :layout="layout" />
-		<div v-if="$slots.settings" class="flex flex-col gap-4">
+		<div v-if="$slots.settings" class="mt-4 flex flex-col gap-4">
 			<slot name="settings" :doc="controller.doc" />
 		</div>
 

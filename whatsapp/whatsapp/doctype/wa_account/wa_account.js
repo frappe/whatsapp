@@ -16,6 +16,25 @@ frappe.ui.form.on("WA Account", {
 				callback: (r) => show_subscription_result(frm, r.message),
 			});
 		});
+		frm.page.add_menu_item(__("Sync Flows"), () => {
+			frappe.call({
+				method: "whatsapp.whatsapp.flows.sync.sync_flows",
+				args: { account_name: frm.doc.name },
+				freeze: true,
+				freeze_message: __("Fetching this account's Flows from Meta..."),
+				callback: ({ message: counts }) => {
+					frappe.msgprint({
+						title: __("Flows Synced"),
+						indicator: "green",
+						message: __("{0} created, {1} updated, {2} removed.", [
+							counts.created,
+							counts.updated,
+							counts.removed,
+						]),
+					});
+				},
+			});
+		});
 	},
 
 	setup: function (frm) {

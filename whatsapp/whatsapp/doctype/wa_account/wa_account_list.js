@@ -1,7 +1,10 @@
 frappe.listview_settings["WA Account"] = {
+	add_fields: ["disabled", "status"],
 	get_indicator(doc) {
-		const color = { Active: "green", Inactive: "gray", Disconnected: "red" }[doc.status];
-		return [__(doc.status), color, `status,=,${doc.status}`];
+		if (doc.disabled) return [__("Disabled"), "gray", "disabled,=,1"];
+		if (doc.status === "Disconnected")
+			return [__("Disconnected"), "red", "status,=,Disconnected"];
+		return [__("Active"), "green", "disabled,=,0"];
 	},
 	onload() {
 		const { whatsapp_connect: result, whatsapp_account: account } =

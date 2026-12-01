@@ -194,6 +194,25 @@ class TestWebhookNotifications(IntegrationTestCase):
 		)
 		self.assertEqual(references, [created[0]] * 3)
 
+	@patch("whatsapp.whatsapp.api.whatsapp.WhatsApp.mark_as_read")
+	def test_disabled_account_stores_incoming_without_acting_on_it(self, mock_mark_read):
+		account = frappe.get_doc("WA Account", self._make_account())
+		account.append(
+			"append_actions",
+			{"append_to": "Print Heading", "trigger_on": "Incoming", "sender_name_field": "print_heading"},
+		)
+		account.auto_read_receipts = 1
+		account.disabled = 1
+		account.save()
+		sender = f"Disabled Sender {frappe.generate_hash(length=6)}"
+
+		msg = {"from": "14155552674", "id": "wa_msg_disabled", "type": "text", "text": {"body": "hi"}}
+		_create_incoming_message(msg, account.name, contact_profile={"name": sender})
+
+		self.assertEqual(frappe.db.get_value("WA Message", {"message_id": "wa_msg_disabled"}, "docstatus"), 1)
+		self.assertFalse(frappe.db.exists("Print Heading", {"print_heading": sender}))
+		mock_mark_read.assert_not_called()
+
 	def test_sender_id_that_is_also_a_valid_local_number_keeps_its_country_code(self):
 		acc = self._make_account()
 		with patch(

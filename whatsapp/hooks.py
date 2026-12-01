@@ -10,16 +10,15 @@ app_license = "mit"
 
 # required_apps = []
 
-# Each item in the list will be shown as an app in the apps page
-# add_to_apps_screen = [
-# 	{
-# 		"name": "whatsapp",
-# 		"logo": "/assets/whatsapp/logo.png",
-# 		"title": "WhatsApp",
-# 		"route": "/whatsapp",
-# 		"has_permission": "whatsapp.api.permission.has_app_permission"
-# 	}
-# ]
+add_to_apps_screen = [
+	{
+		"name": "whatsapp",
+		"logo": "/assets/whatsapp/images/logo.svg",
+		"title": "WhatsApp",
+		"route": "/app/wa-settings",
+		"has_permission": "whatsapp.whatsapp.api.permission.has_app_permission",
+	}
+]
 
 # Includes in <head>
 # ------------------
@@ -176,6 +175,7 @@ before_uninstall = [
 scheduler_events = {
 	"daily": [
 		"whatsapp.whatsapp.doctype.wa_template.wa_template.sync_all",
+		"whatsapp.whatsapp.flows.sync.sync_active_accounts",
 		"whatsapp.whatsapp.oauth.refresh_tokens",
 	],
 }

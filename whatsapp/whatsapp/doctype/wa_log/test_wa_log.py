@@ -5,6 +5,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from whatsapp.whatsapp.api.utils import log
+from whatsapp.whatsapp.doctype.wa_template.wa_template import _ensure_language
 
 SYSTEM_MANAGER = "_test_wa_log_manager@example.com"
 
@@ -40,3 +41,30 @@ class IntegrationTestWALog(IntegrationTestCase):
 
 		with self.assertRaises(frappe.ValidationError):
 			doc.save()
+
+	def test_deleting_a_logged_template_keeps_its_log(self):
+		_ensure_language("en_US")
+		uid = frappe.generate_hash(length=6)
+		account = frappe.get_doc(
+			doctype="WA Account", account_name=f"_Test Log Acc {uid}", phone_id=uid, access_token="test"
+		).insert()
+		template = frappe.get_doc(
+			doctype="WA Template",
+			template_label=f"_test_log_template_{uid}",
+			template_name=f"_test_log_template_{uid}",
+			template_type="Utility",
+			language="en_US",
+			message="Hello",
+			whatsapp_account=account.name,
+			whatsapp_template_id=uid,
+		)
+		template.flags.from_sync = True
+		template.insert()
+		name = log(
+			"Info", "Template", "created", reference_doctype="WA Template", reference_docname=template.name
+		)
+
+		frappe.delete_doc("WA Template", template.name)
+
+		self.assertFalse(frappe.db.exists("WA Template", template.name))
+		self.assertEqual(frappe.db.get_value("WA Log", name, "reference_docname"), template.name)

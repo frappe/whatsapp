@@ -17,12 +17,6 @@ export function accountLayout(controller: AccountController): FormLayoutSchema {
                   label: "Account name",
                   placeholder: "Enter Account name",
                 },
-                {
-                  fieldname: "status",
-                  fieldtype: "Select",
-                  label: "Status",
-                  options: "Active\nInactive\nDisconnected",
-                },
                 { fieldname: "app_id", fieldtype: "Data", label: "App ID", placeholder: "Enter App ID" },
               ],
             },

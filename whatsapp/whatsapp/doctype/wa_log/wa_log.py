@@ -16,10 +16,10 @@ class WALog(Document):
 		from frappe.types import DF
 
 		account: DF.Link | None
-		event_type: DF.Literal["", "Webhook", "Template", "Message", "API", "System"]
+		event_type: DF.Literal["", "Webhook", "Template", "Message", "API", "System", "Flow"]
 		level: DF.Literal["Info", "Warning", "Error", "Debug"]
 		message: DF.Text
-		reference_docname: DF.DynamicLink | None
+		reference_docname: DF.Data | None
 		reference_doctype: DF.Link | None
 		request_data: DF.Code | None
 		response_data: DF.Code | None
