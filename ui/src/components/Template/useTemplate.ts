@@ -2,6 +2,7 @@ import { computed, reactive, ref, toValue, watch } from "vue";
 import { call } from "frappe-ui";
 import { variableNames } from "./variables";
 import { useFlowOptions } from "./useFlowOptions";
+import { TEMPLATE_STATUS_THEME } from "./status";
 import type {
   TemplateController,
   TemplateIndicator,
@@ -14,13 +15,6 @@ import type {
 const DOCTYPE = "WA Template";
 const FIELDS_API =
   "whatsapp.whatsapp.doctype.wa_template.wa_template.get_variable_fields";
-
-const STATUS_THEME: Record<TemplateStatus, TemplateIndicator["theme"]> = {
-  Pending: "amber",
-  Approved: "green",
-  Rejected: "red",
-  Deleted: "gray",
-};
 
 // Meta edits only approved or rejected templates.
 const LOCK_REASON: Partial<Record<TemplateStatus, string>> = {
@@ -57,7 +51,7 @@ export function useTemplate(options: UseTemplateOptions = {}): TemplateControlle
   const indicator = computed<TemplateIndicator | null>(() => {
     if (isNew.value || isDirty.value) return { label: "Not Saved", theme: "amber" };
     const status = doc.value.status;
-    return status ? { label: status, theme: STATUS_THEME[status] } : null;
+    return status ? { label: status, theme: TEMPLATE_STATUS_THEME[status] } : null;
   });
 
   const lockReason = computed(() => {

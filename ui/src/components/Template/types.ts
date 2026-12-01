@@ -223,3 +223,32 @@ export interface TemplateSelectorProps {
   /** `frappe.get_all` filters that narrow the templates offered */
   filters?: Record<string, unknown>;
 }
+
+/** A row of the templates list: the `WA Template` columns it shows. */
+export interface TemplateListRow {
+  name: string;
+  template_name: string;
+  template_label?: string;
+  template_type: TemplateType;
+  language: string;
+  status: TemplateStatus;
+  whatsapp_account: string;
+  modified: string;
+}
+
+/** A Frappe filter list, `[fieldname, operator, value]` each, as `frappe.client.get_list` takes it. */
+export type TemplateFilters = [string, string, unknown][];
+
+export interface TemplateSyncResult {
+  accounts: number;
+  created: number;
+  updated: number;
+}
+
+/** The server calls behind the templates list; a story or test passes its own. */
+export interface TemplateListApi {
+  list(filters: TemplateFilters): Promise<TemplateListRow[]>;
+  remove(name: string): Promise<void>;
+  accounts(): Promise<{ name: string }[]>;
+  sync(account: string): Promise<{ total_synced: number; total_skipped: number }>;
+}
