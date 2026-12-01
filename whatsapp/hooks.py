@@ -103,7 +103,10 @@ after_migrate = [
 # Uninstallation
 # ------------
 
-before_uninstall = "whatsapp.install.teardown_notification_channel"
+before_uninstall = [
+	"whatsapp.install.disconnect_meta_accounts",
+	"whatsapp.install.teardown_notification_channel",
+]
 # after_uninstall = "whatsapp.uninstall.after_uninstall"
 
 # Integration Setup
@@ -173,6 +176,7 @@ scheduler_events = {
 	"daily": [
 		"whatsapp.whatsapp.doctype.wa_template.wa_template.sync_all",
 		"whatsapp.whatsapp.flows.sync.sync_active_accounts",
+		"whatsapp.whatsapp.oauth.refresh_tokens",
 	],
 }
 

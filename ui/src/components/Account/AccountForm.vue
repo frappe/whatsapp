@@ -3,6 +3,8 @@ import { computed, provide } from "vue";
 import { Alert, ErrorMessage } from "frappe-ui";
 import { CommitKey, FormLayout, NO_COMMIT } from "@framework/ui/components/FormLayout";
 import AppendActionsTable from "./AppendActionsTable.vue";
+import ConnectWithMetaButton from "./ConnectWithMetaButton.vue";
+import { useMetaConnect } from "./useMetaConnect";
 import { accountLayout } from "./accountLayout";
 import { serverErrorMessage } from "../../utils/serverError";
 import type { AccountFormProps } from "./types";
@@ -18,11 +20,40 @@ provide(CommitKey, NO_COMMIT);
 
 const layout = accountLayout(props.controller);
 
+const meta = useMetaConnect();
+
 const errorMessage = computed(() => serverErrorMessage(props.controller.error));
 </script>
 
 <template>
 	<div class="flex flex-col text-ink-gray-8">
+		<div
+			v-if="controller.isNew && meta.canConnect"
+			class="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-6 border border-outline-gray-2 p-4"
+			data-testid="whatsapp-connect-with-meta"
+		>
+			<div class="grow basis-64 text-p-sm text-ink-gray-6">
+				Sign in with Meta to pick a business number, or enter the details below.
+			</div>
+			<ConnectWithMetaButton variant="subtle" />
+		</div>
+		<Alert
+			v-else-if="controller.doc.status === 'Disconnected'"
+			theme="red"
+			title="Disconnected"
+			:description="
+				'Meta no longer accepts this account\'s access token. ' +
+				(meta.canConnect
+					? 'Reconnect to send and receive messages again.'
+					: 'Enter a new access token below.')
+			"
+			class="mb-5"
+			data-testid="whatsapp-account-disconnected"
+		>
+			<template v-if="meta.canConnect" #actions>
+				<ConnectWithMetaButton :account="controller.doc.name" variant="solid" />
+			</template>
+		</Alert>
 		<Alert
 			v-if="controller.doc.disabled"
 			theme="amber"

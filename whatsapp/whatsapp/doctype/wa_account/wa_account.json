@@ -14,6 +14,10 @@
     "business_id",
     "phone_id",
     "access_token",
+    "connected_with_meta",
+    "token_expires_on",
+    "two_step_pin",
+    "webhook_secret",
     "read_receipts_sb",
     "auto_read_receipts",
     "disabled",
@@ -32,7 +36,7 @@
       "fieldname": "status",
       "fieldtype": "Select",
       "label": "Status",
-      "options": "Active",
+      "options": "Active\nDisconnected",
       "read_only": 1
     },
     {
@@ -59,6 +63,33 @@
       "fieldtype": "Password",
       "label": "Access token",
       "length": 500
+    },
+    {
+      "default": "0",
+      "fieldname": "connected_with_meta",
+      "fieldtype": "Check",
+      "label": "Connected with Meta",
+      "read_only": 1
+    },
+    {
+      "depends_on": "connected_with_meta",
+      "description": "Frappe Cloud gets a new token from Meta before this date.",
+      "fieldname": "token_expires_on",
+      "fieldtype": "Datetime",
+      "label": "Token expires on",
+      "read_only": 1
+    },
+    {
+      "fieldname": "two_step_pin",
+      "fieldtype": "Password",
+      "hidden": 1,
+      "label": "Two-step PIN"
+    },
+    {
+      "fieldname": "webhook_secret",
+      "fieldtype": "Password",
+      "hidden": 1,
+      "label": "Central webhook secret"
     },
     {
       "fieldname": "read_receipts_sb",
@@ -114,7 +145,7 @@
       "link_fieldname": "account"
     }
   ],
-  "modified": "2026-11-30 12:00:00.000000",
+  "modified": "2026-12-01 10:00:00.000000",
   "modified_by": "Administrator",
   "module": "WhatsApp",
   "name": "WA Account",

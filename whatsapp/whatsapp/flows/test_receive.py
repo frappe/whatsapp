@@ -69,7 +69,7 @@ class FlowResponseCase(FlowSendCase):
 		frappe.local.form_dict = frappe._dict(
 			messages_payload(frappe.db.get_value("WA Account", self.account, "phone_id"), message)
 		)
-		frappe.local.request = MagicMock(method="POST")
+		frappe.local.request = MagicMock(method="POST", headers={})
 		self.addCleanup(
 			lambda: delattr(frappe.local, "request") if hasattr(frappe.local, "request") else None
 		)
