@@ -342,6 +342,21 @@ class IntegrationTestWAAccount(IntegrationTestCase):
 			unsubscribe_webhook(account.name)
 		self.assertIn("Code 100", str(ctx.exception))
 
+	@patch(CLIENT)
+	def test_ensure_returns_an_unreachable_meta_instead_of_throwing(self, get_client):
+		get_client.return_value.get_subscribed_apps.side_effect = requests.ConnectionError("timed out")
+		account = self._account("1")
+		account.db_set("business_id", "waba_1")
+
+		result = ensure_webhook_subscription(account.name)
+
+		self.assertFalse(result["subscribed"])
+		self.assertIn("timed out", result["error"])
+
+	def test_webhook_changes_accept_only_post(self):
+		for method in (subscribe_webhook, unsubscribe_webhook, ensure_webhook_subscription):
+			self.assertEqual(frappe.allowed_http_methods_for_whitelisted_func[method], ("POST",))
+
 	def test_account_usage_counts_what_links_to_the_account(self):
 		account = self._account("1")
 		frappe.get_doc(

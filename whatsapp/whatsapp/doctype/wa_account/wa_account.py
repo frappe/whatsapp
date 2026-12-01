@@ -156,8 +156,8 @@ def check_webhook_subscription(account: str) -> dict:
 
 	try:
 		response = _client_for(account_doc).get_subscribed_apps()
-	except requests.HTTPError as e:
-		frappe.throw(_("Meta rejected the request: {0}").format(e))
+	except requests.RequestException as e:
+		frappe.throw(_("Meta rejected the request: {0}").format(str(e)))
 
 	apps = [entry.get("whatsapp_business_api_data", {}) for entry in response.get("data", [])]
 	app_ids = {app.get("id") for app in apps}
@@ -168,7 +168,7 @@ def check_webhook_subscription(account: str) -> dict:
 	}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def subscribe_webhook(account: str) -> dict:
 	"""Subscribe the app behind the access token to this account's WABA, then re-check."""
 	frappe.has_permission("WA Account", "write", throw=True)
@@ -176,13 +176,13 @@ def subscribe_webhook(account: str) -> dict:
 
 	try:
 		_client_for(account_doc).subscribe_app()
-	except requests.HTTPError as e:
-		frappe.throw(_("Meta rejected the subscription: {0}").format(e))
+	except requests.RequestException as e:
+		frappe.throw(_("Meta rejected the subscription: {0}").format(str(e)))
 
 	return check_webhook_subscription(account)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def unsubscribe_webhook(account: str) -> dict:
 	"""Remove the app from this account's WABA, which stops webhooks for every account on it."""
 	frappe.has_permission("WA Account", "write", throw=True)
@@ -190,13 +190,13 @@ def unsubscribe_webhook(account: str) -> dict:
 
 	try:
 		_client_for(account_doc).unsubscribe_app()
-	except requests.HTTPError as e:
-		frappe.throw(_("Meta refused to remove the subscription: {0}").format(e))
+	except requests.RequestException as e:
+		frappe.throw(_("Meta refused to remove the subscription: {0}").format(str(e)))
 
 	return check_webhook_subscription(account)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def ensure_webhook_subscription(account: str) -> dict:
 	"""Subscribe the app when it is not, for a save that changed the account's credentials.
 
@@ -244,6 +244,7 @@ def get_settings_permissions() -> dict[str, dict[str, bool]]:
 
 def _account_with_waba(account: str):
 	account_doc = frappe.get_doc("WA Account", account)
+	account_doc.check_permission("write")
 	if not account_doc.business_id:
 		frappe.throw(_("Set the Business ID (WABA ID) first"))
 	return account_doc
