@@ -534,9 +534,10 @@ const builder = useFlowBuilder({ name: flowName, canWrite })  // get_flow_for_bu
 
 - **`FlowList`** draws the title, the table, its skeleton, its empty state and a load error with
   Retry. It emits `open(name)` and `new`. With `can-write` it also draws New (solid in the header,
-  subtle in the empty state), Sync (when the controller has an account), and Delete on each Draft
-  row: a second click on Delete confirms, then it calls `delete_flow` and reloads the list. A
-  refusal, such as templates still using the Flow, shows as a toast. Without `can-write` the list
+  subtle in the empty state), Sync (when the controller has an account), and a ⋯ menu on each
+  row with Edit and, on a Draft, Delete: Delete asks with `dialog.danger`, then calls `delete_flow`
+  and reloads the list. A refusal, such as templates still using the Flow, shows in the dialog.
+  Without `can-write` the list
   is read only. The host decides `can-write` from the user's permission; the server checks it again.
   An empty list hides its search, filter and Sync, and offers New and Sync in the empty state.
   With `hide-header`, the title, description and the solid New are left out, for a host that

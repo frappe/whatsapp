@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { Badge, Button, Skeleton, TextInput, dayjsLocal, toast } from "frappe-ui";
-import ConfirmDeleteButton from "../common/ConfirmDeleteButton.vue";
+import { Badge, Button, Dropdown, Skeleton, TextInput, dayjsLocal, dialog, toast } from "frappe-ui";
 import {
 	List,
 	ListCell,
@@ -65,13 +64,34 @@ function categories(row: FlowListRow) {
 	return row.categories.map((category) => chrome.value[category] ?? category).join(", ");
 }
 
-/** A refusal, such as templates still using the Flow, shows as a toast. */
-async function deleteFlow(row: FlowListRow) {
-	try {
-		await props.controller.remove(row.name);
-	} catch (e) {
-		toast.error(serverErrorMessage(e));
-	}
+function rowActions(row: FlowListRow) {
+	const edit = {
+		label: chrome.value.openFlow,
+		icon: "lucide-pencil",
+		onClick: () => emit("open", row.name),
+	};
+	// Meta deletes only a Draft.
+	if (row.status !== "Draft") return [edit];
+	const remove = {
+		label: chrome.value.delete,
+		icon: "lucide-trash-2",
+		theme: "red" as const,
+		onClick: () => askDelete(row),
+	};
+	return [edit, remove];
+}
+
+function askDelete(row: FlowListRow) {
+	dialog.danger({
+		title: format(chrome.value.deleteFlowTitle, row.flow_name),
+		message: chrome.value.deleteFlowMessage,
+		confirmLabel: chrome.value.delete,
+		cancelLabel: chrome.value.cancel,
+		onConfirm: async ({ close }: { close: () => void }) => {
+			await props.controller.remove(row.name);
+			close();
+		},
+	});
 }
 
 async function sync() {
@@ -236,12 +256,14 @@ async function sync() {
 							}}</span>
 						</ListCell>
 						<ListCell v-if="canWrite">
-							<ConfirmDeleteButton
-								v-if="item.status === 'Draft'"
-								:label="chrome.deleteFlow"
-								:confirm-label="chrome.confirmDelete"
-								@confirm="deleteFlow(item as FlowListRow)"
-							/>
+							<Dropdown :options="rowActions(item as FlowListRow)" align="end">
+								<Button
+									variant="ghost"
+									icon="lucide-more-horizontal"
+									:aria-label="chrome.flowActions"
+									@click.stop
+								/>
+							</Dropdown>
 						</ListCell>
 					</ListRow>
 				</template>

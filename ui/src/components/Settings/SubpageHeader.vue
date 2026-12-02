@@ -48,8 +48,8 @@ const emit = defineEmits<{ back: []; save: [] }>();
 		</div>
 		<div class="flex shrink-0 items-center gap-2">
 			<slot name="actions" />
-			<!-- Save grows by a spinner while it saves. An unseen copy, already that wide, holds the room, so nothing beside it moves. -->
-			<div v-if="showSave" class="grid justify-items-end">
+			<!-- Save grows by a spinner while it saves. An unseen copy, already that wide, sets the width, so nothing beside it moves. -->
+			<div v-if="showSave" class="grid">
 				<span class="invisible col-start-1 row-start-1" inert aria-hidden="true">
 					<Button variant="solid" loading :label="saveLabel || __('Save')" />
 				</span>
