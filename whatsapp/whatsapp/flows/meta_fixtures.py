@@ -31,7 +31,7 @@ def flow_list(*rows: dict, after: str | None = None) -> dict:
 		"paging": {"cursors": {"before": "QVFI_before", "after": after or "QVFI_last"}},
 	}
 	if after:
-		page["paging"]["next"] = f"https://graph.facebook.com/v23.0/biz/flows?after={after}"
+		page["paging"]["next"] = f"https://graph.facebook.com/v26.0/biz/flows?after={after}"
 	return page
 
 

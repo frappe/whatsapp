@@ -93,7 +93,7 @@ class IntegrationTestWAMessage(IntegrationTestCase):
 	def _make_setting(self):
 		sett = frappe.get_single("WA Settings")
 		sett.whatsapp_api_url = "https://graph.facebook.com"
-		sett.whatsapp_api_version = "v22.0"
+		sett.whatsapp_api_version = "v26.0"
 		sett.webhook_verify_token = "test_verify"
 		sett.webhook_secret = "test_secret"
 		sett.save()

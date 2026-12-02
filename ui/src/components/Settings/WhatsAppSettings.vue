@@ -9,6 +9,7 @@ import { useElementSize } from "@vueuse/core";
 import { Badge, Button, LoadingIndicator, Tabs, call, dialog, toast } from "frappe-ui";
 import { translate as __ } from "@framework/ui/utils/translate";
 import AccountList from "../Account/AccountList.vue";
+import ListEmptyState from "../common/ListEmptyState.vue";
 import { useAccountList } from "../Account/useAccountList";
 import type { AccountController, WhatsAppAccount } from "../Account/types";
 import FlowList from "../FlowBuilder/FlowList.vue";
@@ -20,6 +21,7 @@ import { useTemplateList } from "../Template/useTemplateList";
 import AccountPage from "./AccountPage.vue";
 import { builderChrome as translatedBuilderChrome, buttonChrome } from "./chromeTranslations";
 import FlowBuilderDialog from "./FlowBuilderDialog.vue";
+import { homeScreen, type HomeScreen } from "./homeScreen";
 import SettingsForm from "./SettingsForm.vue";
 import { serverErrorMessage } from "../../utils/serverError";
 import TemplatePage from "./TemplatePage.vue";
@@ -40,7 +42,9 @@ const props = withDefaults(
 );
 const emit = defineEmits<{ created: [kind: "template" | "account", name: string] }>();
 defineSlots<{
-	/** More account settings, under the form's Settings section. */
+	/** Replaces the panel's title and description. The primary button stays beside it. */
+	header?: (props: { title: string; dirty: boolean }) => unknown;
+	/** More account settings, right under the form's Settings section. The host sets the spacing. */
 	"account-settings"?: (props: {
 		doc: WhatsAppAccount;
 		controller: AccountController;
@@ -91,6 +95,10 @@ const settings = shallowRef<WhatsAppSettingsController | null>(null);
 const creatingFlow = ref(false);
 const openFlow = ref("");
 
+const screen = computed<HomeScreen>((previous) =>
+	homeScreen({ permissionsKnown: Boolean(permissions.value), accounts: accounts.state }, previous)
+);
+
 const tabs = computed(() =>
 	[
 		{ value: "templates", label: __("Templates"), doctype: "WA Template" as const },
@@ -103,7 +111,7 @@ const tabs = computed(() =>
 // Flows are listed, synced and created in the default account's business.
 watchEffect(() => {
 	const account = accounts.defaultAccount;
-	if (tab.value !== "flows" || !accounts.loaded) return;
+	if (tab.value !== "flows" || screen.value !== "tabs" || !accounts.loaded) return;
 	if (flows.value && flows.value.account === (account || undefined)) return;
 	flows.value = useFlowList({ account: account || undefined });
 });
@@ -126,18 +134,36 @@ const saving = computed(() =>
 	view.value.kind === "home" ? Boolean(settings.value?.saving) : Boolean(page.value?.saving)
 );
 
+const setupCopy = computed(() => {
+	if (!can("WA Account", "write"))
+		return {
+			title: __("WhatsApp is not set up yet"),
+			description: __("Ask an administrator to connect a WhatsApp number."),
+		};
+	return {
+		title: __("Connect a WhatsApp number"),
+		description: __(
+			"Message your customers on WhatsApp. To connect, you need the phone number ID and access token from your Meta app."
+		),
+	};
+});
+
 const primary = computed(() => {
-	if (view.value.kind !== "home") return null;
+	if (view.value.kind !== "home" || screen.value === "loading") return null;
+	if (screen.value === "setup")
+		return can("WA Account", "write")
+			? { label: __("New"), icon: "lucide-plus", run: () => openAccount("") }
+			: null;
 	if (tab.value === "templates" && can("WA Template", "write"))
-		return { label: __("New template"), icon: "lucide-plus", run: () => newTemplate() };
+		return { label: __("New"), icon: "lucide-plus", run: () => newTemplate() };
 	if (tab.value === "flows" && can("WA Flow", "write") && flows.value?.account && !narrow.value)
 		return {
-			label: __("New flow"),
+			label: __("New"),
 			icon: "lucide-plus",
 			run: () => (creatingFlow.value = true),
 		};
 	if (tab.value === "accounts" && can("WA Account", "write"))
-		return { label: __("Add account"), icon: "lucide-plus", run: () => openAccount("") };
+		return { label: __("New"), icon: "lucide-plus", run: () => openAccount("") };
 	if (tab.value === "advanced" && settings.value?.isDirty)
 		return {
 			label: __("Save"),
@@ -149,6 +175,8 @@ const primary = computed(() => {
 });
 
 function newTemplate(referenceDoctype = "") {
+	// A template is sent from an account, so the setup screen stays until there is one.
+	if (screen.value === "setup") return;
 	tab.value = "templates";
 	view.value = { kind: "template", name: "", referenceDoctype };
 }
@@ -195,8 +223,15 @@ async function discard() {
 	return settings.value?.reload();
 }
 
-function created(kind: "template" | "account", name: string) {
+async function created(kind: "template" | "account", name: string) {
 	emit("created", kind, name);
+	if (kind === "account" && screen.value === "setup") {
+		// The page stays until the list has the first account, so the setup screen never shows again.
+		tab.value = "accounts";
+		await accounts.load();
+		view.value = { kind: "home" };
+		return;
+	}
 	home();
 }
 
@@ -219,8 +254,8 @@ defineExpose({ tab, view, title, saving, back, save, discard, newTemplate });
 			v-if="view.kind === 'template'"
 			ref="page"
 			:key="view.name || 'new'"
-			class="p-4 sm:p-8"
 			:name="view.name"
+			:list-row="templates.rows.find((row) => row.name === view.name)"
 			:reference-doctype="view.referenceDoctype"
 			:can-write="can('WA Template', 'write')"
 			:can-read-flows="can('WA Flow', 'read')"
@@ -238,8 +273,8 @@ defineExpose({ tab, view, title, saving, back, save, discard, newTemplate });
 			v-else-if="view.kind === 'account'"
 			ref="page"
 			:key="view.name || 'new'"
-			class="p-4 sm:p-8"
 			:name="view.name"
+			:list-row="accounts.rows.find((row) => row.name === view.name)"
 			:can-write="can('WA Account', 'write')"
 			:show-append-actions="showAppendActions"
 			:headless="headless"
@@ -255,25 +290,30 @@ defineExpose({ tab, view, title, saving, back, save, discard, newTemplate });
 		<div v-else class="wa-settings-tabs flex h-full flex-col">
 			<!-- Hidden rather than removed when headless, so the primary button can still teleport out. -->
 			<div
-				class="flex items-start justify-between gap-4 px-4 pb-4 pt-4 sm:px-8 sm:pt-8"
+				class="flex items-start justify-between gap-4 pb-4"
 				:class="{ hidden: headless }"
 			>
 				<div class="flex min-w-0 flex-col gap-1">
-					<h2 class="flex items-center gap-2 text-2xl-semibold text-ink-gray-9">
-						{{ __("WhatsApp") }}
-						<Badge
-							v-if="dirty"
-							:label="__('Not Saved')"
-							variant="subtle"
-							theme="amber"
-						/>
-					</h2>
-					<p class="text-p-base text-ink-gray-6">
-						{{ __("Templates, Flows, accounts and the Meta Cloud API connection.") }}
-					</p>
+					<slot name="header" :title="title" :dirty="dirty">
+						<h2 class="flex items-center gap-2 text-md-semibold text-ink-gray-8">
+							{{ title }}
+							<Badge
+								v-if="dirty"
+								:label="__('Not Saved')"
+								variant="subtle"
+								theme="amber"
+							/>
+						</h2>
+						<p class="max-w-md text-p-sm text-ink-gray-6">
+							{{
+								__("Templates, Flows, accounts and the Meta Cloud API connection.")
+							}}
+						</p>
+					</slot>
 				</div>
+				<!-- On the setup screen the button sits under the text, unless the host has a place for it. -->
 				<Teleport
-					v-if="primary"
+					v-if="primary && (screen !== 'setup' || actionsTarget)"
 					defer
 					:to="actionsTarget || 'body'"
 					:disabled="!actionsTarget"
@@ -290,22 +330,39 @@ defineExpose({ tab, view, title, saving, back, save, discard, newTemplate });
 
 			<p
 				v-if="!permissions && permissionsError"
-				class="px-4 py-16 text-center text-p-base text-ink-gray-7 sm:px-8"
+				class="py-16 text-center text-p-base text-ink-gray-7"
 			>
 				{{ serverErrorMessage(permissionsError) }}
 			</p>
-			<div v-else-if="!permissions" class="flex flex-1 justify-center py-16">
+			<div v-else-if="screen === 'loading'" class="flex flex-1 items-center justify-center py-16">
 				<LoadingIndicator class="size-6" />
+			</div>
+			<div v-else-if="screen === 'setup'" class="flex min-h-0 flex-1 overflow-auto">
+				<ListEmptyState
+					class="m-auto max-w-sm"
+					icon="lucide-message-circle"
+					:title="setupCopy.title"
+					:description="setupCopy.description"
+				>
+					<template v-if="primary && !actionsTarget" #default>
+						<Button
+							variant="solid"
+							:icon-left="primary.icon"
+							:label="primary.label"
+							@click="primary.run"
+						/>
+					</template>
+				</ListEmptyState>
 			</div>
 			<Tabs
 				v-else
 				v-model="tab"
 				as="div"
 				:tabs="tabs"
-				class="min-h-0 flex-1 overflow-hidden [&>[data-slot=tab-panel]]:flex [&>[data-slot=tab-panel]]:min-h-0 [&>[data-slot=tab-panel]]:flex-col [&>[data-slot=tab-panel]]:overflow-auto"
+				class="min-h-0 flex-1 [&>[data-slot=tab-panel]]:flex [&>[data-slot=tab-panel]]:min-h-0 [&>[data-slot=tab-panel]]:flex-col [&>[data-slot=tab-panel]]:overflow-auto"
 			>
 				<template #tab-panel="{ tab: panel }">
-					<div class="flex flex-col px-4 py-4 sm:px-8 sm:py-5">
+					<div class="flex flex-col pt-4 sm:pt-5">
 						<TemplateList
 							v-if="panel.value === 'templates'"
 							:controller="templates"
@@ -368,15 +425,13 @@ defineExpose({ tab, view, title, saving, back, save, discard, newTemplate });
 .wa-settings-tabs :deep([role="tablist"]) {
 	padding-left: 0;
 	padding-right: 0;
-	margin-left: 2rem;
-	margin-right: 2rem;
 }
 
-@media (max-width: 639.98px) {
-	.wa-settings-tabs :deep([role="tablist"]) {
-		margin-left: 1rem;
-		margin-right: 1rem;
-	}
+/* The panel has no padding, so the scroll box reaches past its content: 12px at the sides for a
+   list row's hover surface, 4px below for a focused control's ring. */
+.wa-settings-tabs :deep([role="tabpanel"]) {
+	margin: 0 -0.75rem -0.25rem;
+	padding: 0 0.75rem 0.25rem;
 }
 
 /* reka-ui force-mounts every panel and marks the inactive ones `hidden`, but frappe-ui's `flex`

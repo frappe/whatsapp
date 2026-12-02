@@ -37,7 +37,7 @@ class IntegrationTestNotificationChannel(IntegrationTestCase):
 	def _make_settings(self) -> None:
 		settings = frappe.get_single("WA Settings")
 		settings.whatsapp_api_url = "https://graph.facebook.com"
-		settings.whatsapp_api_version = "v22.0"
+		settings.whatsapp_api_version = "v26.0"
 		settings.save()
 
 	def _make_account(self) -> str:

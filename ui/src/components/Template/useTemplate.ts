@@ -3,6 +3,7 @@ import { call } from "frappe-ui";
 import { variableNames } from "./variables";
 import { useFlowOptions } from "./useFlowOptions";
 import { TEMPLATE_STATUS_THEME } from "./status";
+import { withoutNulls } from "../../utils/savedDoc";
 import type {
   TemplateController,
   TemplateIndicator,
@@ -17,7 +18,7 @@ const FIELDS_API =
   "whatsapp.whatsapp.doctype.wa_template.wa_template.get_variable_fields";
 
 // Meta edits only approved or rejected templates.
-const LOCK_REASON: Partial<Record<TemplateStatus, string>> = {
+export const LOCK_REASON: Partial<Record<TemplateStatus, string>> = {
   Pending: "Meta is reviewing this template. It can be edited once approved or rejected.",
   Deleted: "This template was deleted on Meta and can no longer be edited.",
 };
@@ -37,7 +38,8 @@ export function emptyTemplate(): WhatsAppTemplateDoc {
 export function useTemplate(options: UseTemplateOptions = {}): TemplateController {
   const docName = ref(toValue(options.name) || "");
   const doc = ref<WhatsAppTemplateDoc>(emptyTemplate());
-  const loadedJson = ref("");
+  // Starts equal to the blank document, so a template is not dirty while it loads.
+  const loadedJson = ref(JSON.stringify(doc.value));
   const loading = ref(false);
   const saving = ref(false);
   const error = ref<unknown>(null);
@@ -50,6 +52,7 @@ export function useTemplate(options: UseTemplateOptions = {}): TemplateControlle
 
   const indicator = computed<TemplateIndicator | null>(() => {
     if (isNew.value || isDirty.value) return { label: "Not Saved", theme: "amber" };
+    if (loading.value) return null;
     const status = doc.value.status;
     return status ? { label: status, theme: TEMPLATE_STATUS_THEME[status] } : null;
   });
@@ -104,7 +107,8 @@ export function useTemplate(options: UseTemplateOptions = {}): TemplateControlle
       // The host may have moved on to another document while the save was in flight.
       if (docName.value !== name) return saved.name!;
       docName.value = saved.name!;
-      await reload();
+      // Adopted in place of a reload, so the form stays on screen and only Save shows the wait.
+      adopt(withoutNulls(saved));
       return docName.value;
     } catch (e) {
       if (docName.value === name) error.value = e;

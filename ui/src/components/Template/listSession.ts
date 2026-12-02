@@ -9,12 +9,18 @@ export class TemplateListSession {
   loaded = false;
   error: unknown = null;
   syncing = false;
-  syncedAt: number | null = null;
   /** From the last unfiltered load, so filtering or searching does not add or drop the Account column. */
   multipleAccounts = false;
   private latest = 0;
 
   constructor(private api: TemplateListApi) {}
+
+  /** `empty` is a site with no templates; `noMatches` is a search or filters that find none. */
+  get state(): "loading" | "error" | "empty" | "noMatches" | "rows" {
+    if (!this.loaded) return this.error ? "error" : "loading";
+    if (this.rows.length) return "rows";
+    return this.filters.length || this.search ? "noMatches" : "empty";
+  }
 
   setFilters(filters: TemplateFilters) {
     this.filters = filters;
@@ -59,10 +65,7 @@ export class TemplateListSession {
         result.created += counts.total_synced;
         result.updated += counts.total_skipped;
       }
-      if (accounts.length) {
-        this.syncedAt = Date.now();
-        await this.load();
-      }
+      if (accounts.length) await this.load();
       return result;
     } finally {
       this.syncing = false;

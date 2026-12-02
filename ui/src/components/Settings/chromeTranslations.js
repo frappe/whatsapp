@@ -9,13 +9,13 @@ export function builderChrome() {
 		listDescription: __(
 			"Forms customers fill in inside WhatsApp. A template opens one from a Flow button."
 		),
-		newFlow: __("New flow"),
+		newFlow: __("New"),
 		syncFlows: __("Sync"),
 		searchFlows: __("Search Flows"),
 		filter: __("Filter"),
 		clearFilters: __("Clear filters"),
 		noMatches: __("No Flows match"),
-		syncedAt: __("Synced {0}", ["{0}"]),
+		noMatchesDescription: __("Try another search, or change the filters."),
 		columnName: __("Name"),
 		columnStatus: __("Status"),
 		columnCategories: __("Categories"),

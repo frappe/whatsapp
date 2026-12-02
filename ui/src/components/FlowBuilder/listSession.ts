@@ -10,7 +10,6 @@ export class FlowListSession {
   loaded = false;
   error: unknown = null;
   syncing = false;
-  syncedAt: number | null = null;
 
   constructor(
     private api: FlowBuilderApi,
@@ -55,7 +54,6 @@ export class FlowListSession {
     this.syncing = true;
     try {
       await this.api.sync(this.account);
-      this.syncedAt = Date.now();
       await this.load();
     } finally {
       this.syncing = false;

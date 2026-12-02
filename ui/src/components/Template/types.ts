@@ -152,7 +152,10 @@ export interface TemplateController {
   error: unknown;
   /** fields of `doc.reference_doctype` a variable can name; empty until loaded, or when there is no doctype */
   fieldOptions: VariableItem[];
-  /** Inserts or saves the whole document, then reloads it. Resolves to the docname, or null on failure. */
+  /**
+   * Inserts or saves the whole document and adopts the server's answer in place, without
+   * `loading`. Resolves to the docname, or null on failure.
+   */
   save(): Promise<string | null>;
   reload(): Promise<void>;
   /** the Flows of the WhatsApp Business Account of `doc.whatsapp_account`; null while there is no account */

@@ -9,6 +9,10 @@ describe("chromeTranslations", () => {
     expect(builderChrome()).toEqual(FLOW_BUILDER_CHROME);
   });
 
+  it("names the create button New, with no noun", () => {
+    expect(FLOW_BUILDER_CHROME.newFlow).toBe("New");
+  });
+
   it("covers every Flow button string, word for word", () => {
     expect(buttonChrome()).toEqual(FLOW_BUTTON_CHROME);
   });

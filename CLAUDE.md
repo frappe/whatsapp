@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-Frappe app providing WhatsApp Business Cloud API (Graph API v22.0) integration. Built on the Frappe framework — all DocType, ORM, lifecycle, and testing patterns come from Frappe conventions.
+Frappe app providing WhatsApp Business Cloud API (Graph API v26.0) integration. Built on the Frappe framework — all DocType, ORM, lifecycle, and testing patterns come from Frappe conventions.
 
 **Canonical reference:** `~/Dev/frappe-bench/apps/frappe/` — always check Frappe source for framework APIs before assuming behavior.
 
