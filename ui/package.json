@@ -4,6 +4,9 @@
   "description": "Shared WhatsApp components for Frappe apps",
   "type": "module",
   "sideEffects": false,
+  "scripts": {
+    "test": "vitest run"
+  },
   "exports": {
     ".": {
       "import": "./src/index.ts",
@@ -24,6 +27,10 @@
     "./FlowBuilder": {
       "import": "./src/components/FlowBuilder/index.ts",
       "types": "./src/components/FlowBuilder/index.ts"
+    },
+    "./Settings": {
+      "import": "./src/components/Settings/index.ts",
+      "types": "./src/components/Settings/index.ts"
     },
     "./common": {
       "import": "./src/components/common/index.ts",
@@ -59,5 +66,8 @@
     "@vueuse/core": ">=10.4.1",
     "frappe-ui": ">=1.0.0-rc.2",
     "vue": ">=3.3.0"
+  },
+  "devDependencies": {
+    "vitest": "^4.1.12"
   }
 }

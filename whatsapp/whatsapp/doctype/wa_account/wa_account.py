@@ -6,7 +6,7 @@ import requests
 from frappe import _
 from frappe.model.document import Document
 
-from whatsapp.whatsapp.api.utils import get_managed_doctypes, log
+from whatsapp.whatsapp.api.utils import get_managed_doctypes, log, run_access_guards
 from whatsapp.whatsapp.doctype.wa_message.wa_message import _get_whatsapp_client
 from whatsapp.whatsapp.mapping import field_options, validate_list_doctype, validate_mapped_field
 
@@ -18,6 +18,15 @@ APPEND_FIELD_TYPES = {
 	"sender_name_field": ("Data", "Small Text", "Text"),
 	"timestamp_field": ("Date", "Datetime"),
 }
+
+ACCOUNT_LINK_FIELDS = {
+	"WA Message": "whatsapp_account",
+	"WA Profile": "whatsapp_account",
+	"WA Template": "whatsapp_account",
+	"WA Log": "account",
+}
+
+SETTINGS_DOCTYPES = ("WA Template", "WA Flow", "WA Account", "WA Settings")
 
 
 class WAAccount(Document):
@@ -143,37 +152,111 @@ def check_webhook_subscription(account: str) -> dict:
 	dashboard's webhook verification step does not do by itself.
 	"""
 	frappe.has_permission("WA Account", "write", throw=True)
-	account_doc = frappe.get_doc("WA Account", account)
-	if not account_doc.business_id:
-		frappe.throw(_("Set the Business ID (WABA ID) before checking the subscription"))
+	account_doc = _account_with_waba(account)
 
 	try:
 		response = _client_for(account_doc).get_subscribed_apps()
-	except requests.HTTPError as e:
-		frappe.throw(_("Meta rejected the request: {0}").format(e))
+	except requests.RequestException as e:
+		frappe.throw(_("Meta rejected the request: {0}").format(str(e)))
 
 	apps = [entry.get("whatsapp_business_api_data", {}) for entry in response.get("data", [])]
 	app_ids = {app.get("id") for app in apps}
 	return {
 		"subscribed_apps": apps,
 		"subscribed": account_doc.app_id in app_ids if account_doc.app_id else bool(app_ids),
+		"shared_with": _accounts_sharing_waba(account_doc),
+	}
+
+
+@frappe.whitelist(methods=["POST"])
+def subscribe_webhook(account: str) -> dict:
+	"""Subscribe the app behind the access token to this account's WABA, then re-check."""
+	frappe.has_permission("WA Account", "write", throw=True)
+	account_doc = _account_with_waba(account)
+
+	try:
+		_client_for(account_doc).subscribe_app()
+	except requests.RequestException as e:
+		frappe.throw(_("Meta rejected the subscription: {0}").format(str(e)))
+
+	return check_webhook_subscription(account)
+
+
+@frappe.whitelist(methods=["POST"])
+def unsubscribe_webhook(account: str) -> dict:
+	"""Remove the app from this account's WABA, which stops webhooks for every account on it."""
+	frappe.has_permission("WA Account", "write", throw=True)
+	account_doc = _account_with_waba(account)
+
+	try:
+		_client_for(account_doc).unsubscribe_app()
+	except requests.RequestException as e:
+		frappe.throw(_("Meta refused to remove the subscription: {0}").format(str(e)))
+
+	return check_webhook_subscription(account)
+
+
+@frappe.whitelist(methods=["POST"])
+def ensure_webhook_subscription(account: str) -> dict:
+	"""Subscribe the app when it is not, for a save that changed the account's credentials.
+
+	Runs after the save has committed, so a failure comes back as `error` rather than a
+	throw: the account is saved either way, and the form shows what is left to fix.
+	"""
+	try:
+		result = check_webhook_subscription(account)
+		if result["subscribed"]:
+			return {**result, "action": "none"}
+		return {**subscribe_webhook(account), "action": "subscribed"}
+	except frappe.ValidationError as e:
+		if isinstance(e, frappe.PermissionError):
+			raise
+		frappe.clear_messages()
+		return {
+			"subscribed": False,
+			"subscribed_apps": [],
+			"shared_with": [],
+			"action": "none",
+			"error": str(e),
+		}
+
+
+@frappe.whitelist()
+def get_account_usage(account: str) -> dict[str, int]:
+	"""Count what still links to an account, so a refused delete can say why up front."""
+	run_access_guards()
+	frappe.has_permission("WA Account", "read", throw=True)
+	return {
+		doctype: frappe.db.count(doctype, {fieldname: account})
+		for doctype, fieldname in ACCOUNT_LINK_FIELDS.items()
 	}
 
 
 @frappe.whitelist()
-def subscribe_webhook(account: str) -> dict:
-	"""Subscribe the app behind the access token to this account's WABA, then re-check."""
-	frappe.has_permission("WA Account", "write", throw=True)
+def get_settings_permissions() -> dict[str, dict[str, bool]]:
+	"""What the settings panel may show and edit, one entry per tab's doctype."""
+	run_access_guards()
+	return {
+		doctype: {ptype: bool(frappe.has_permission(doctype, ptype)) for ptype in ("read", "write")}
+		for doctype in SETTINGS_DOCTYPES
+	}
+
+
+def _account_with_waba(account: str):
 	account_doc = frappe.get_doc("WA Account", account)
+	account_doc.check_permission("write")
 	if not account_doc.business_id:
-		frappe.throw(_("Set the Business ID (WABA ID) before subscribing"))
+		frappe.throw(_("Set the Business ID (WABA ID) first"))
+	return account_doc
 
-	try:
-		_client_for(account_doc).subscribe_app()
-	except requests.HTTPError as e:
-		frappe.throw(_("Meta rejected the subscription: {0}").format(e))
 
-	return check_webhook_subscription(account)
+def _accounts_sharing_waba(account_doc) -> list[str]:
+	return frappe.get_all(
+		"WA Account",
+		filters={"business_id": account_doc.business_id, "name": ("!=", account_doc.name)},
+		pluck="account_name",
+		order_by="account_name",
+	)
 
 
 def _client_for(account_doc):
