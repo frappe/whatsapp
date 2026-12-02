@@ -355,7 +355,7 @@ class IntegrationTestWAAccount(IntegrationTestCase):
 
 	def test_webhook_changes_accept_only_post(self):
 		for method in (subscribe_webhook, unsubscribe_webhook, ensure_webhook_subscription):
-			self.assertEqual(frappe.allowed_http_methods_for_whitelisted_func[method], ("POST",))
+			self.assertEqual(list(frappe.allowed_http_methods_for_whitelisted_func[method]), ["POST"])
 
 	def test_account_usage_counts_what_links_to_the_account(self):
 		account = self._account("1")
