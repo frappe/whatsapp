@@ -9,8 +9,16 @@ from whatsapp.whatsapp.flows.outline import FlowOutline
 # The builder/ fixtures are Flow JSON as written by the Flow builder in @whatsapp/ui.
 
 
-def answer(key: str, label: str, component: str, answer_type: str = "string") -> dict:
-	return {"key": key, "label": label, "component": component, "type": answer_type}
+PLACEHOLDER_OPTIONS = {"option_1": "Option 1", "option_2": "Option 2"}
+
+
+def answer(
+	key: str, label: str, component: str, answer_type: str = "string", options: dict | None = None
+) -> dict:
+	outlined = {"key": key, "label": label, "component": component, "type": answer_type}
+	if options:
+		outlined["options"] = options
+	return outlined
 
 
 class TestBuilderFlowsOutline(UnitTestCase):
@@ -23,7 +31,7 @@ class TestBuilderFlowsOutline(UnitTestCase):
 			[
 				answer("full_name", "Full name", "TextInput"),
 				answer("email", "Email", "TextInput"),
-				answer("budget", "Budget", "Dropdown"),
+				answer("budget", "Budget", "Dropdown", options=PLACEHOLDER_OPTIONS),
 				answer("anything_else", "Anything else?", "TextArea"),
 			],
 		)
@@ -36,8 +44,10 @@ class TestBuilderFlowsOutline(UnitTestCase):
 		self.assertEqual(
 			outline["answers"],
 			[
-				answer("how_was_it", "How was it?", "RadioButtonsGroup"),
-				answer("what_did_you_like", "What did you like?", "CheckboxGroup", "array"),
+				answer("how_was_it", "How was it?", "RadioButtonsGroup", options=PLACEHOLDER_OPTIONS),
+				answer(
+					"what_did_you_like", "What did you like?", "CheckboxGroup", "array", PLACEHOLDER_OPTIONS
+				),
 				answer("visit_date", "Visit date", "DatePicker", "date"),
 				answer("member_pin", "Member PIN", "TextInput"),
 				answer("consent", "You may contact me", "OptIn", "boolean"),
@@ -49,6 +59,19 @@ class TestBuilderFlowsOutline(UnitTestCase):
 		outline = FlowOutline.from_flow_json(load("builder", "survey_edited")).as_dict()
 
 		self.assertEqual(len(outline["answers"]), 10)
-		self.assertEqual(outline["answers"][1], answer("tour_type", "Tour type", "RadioButtonsGroup"))
+		self.assertEqual(
+			outline["answers"][1],
+			answer(
+				"tour_type",
+				"Tour type",
+				"RadioButtonsGroup",
+				options={
+					"0": "Cultural tour",
+					"1": "Adventure tour",
+					"2": "Historical tour",
+					"3": "Wildlife tour",
+				},
+			),
+		)
 		self.assertEqual(outline["answers"][-1], answer("your_email", "Your email", "TextInput"))
 		self.assertEqual(outline["sensitive"], [])

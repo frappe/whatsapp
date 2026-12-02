@@ -37,7 +37,7 @@ export interface WhatsAppAccount {
   /** docname; absent on an account that has not been created yet */
   name?: string;
   account_name?: string;
-  status?: "Active" | "Inactive";
+  status?: "Active";
   app_id?: string;
   business_id?: string;
   phone_id?: string;
@@ -47,6 +47,7 @@ export interface WhatsAppAccount {
    */
   access_token?: string;
   auto_read_receipts?: 0 | 1;
+  disabled?: 0 | 1;
   append_actions: AppendAction[];
   modified?: string;
   [key: string]: unknown;
@@ -79,7 +80,10 @@ export interface AccountController {
   isNew: boolean;
   /** the last load or save failure, cleared when the next one starts */
   error: unknown;
-  /** Inserts or saves the whole document, then reloads it. Resolves to the docname, or null on failure. */
+  /**
+   * Inserts or saves the whole document and adopts the server's answer in place, without
+   * `loading`. Resolves to the docname, or null on failure.
+   */
   save(): Promise<string | null>;
   reload(): Promise<void>;
   /** Blanks the row's four mapping slots and loads the options for the new doctype. */
@@ -92,6 +96,15 @@ export interface AccountController {
    * table leaves them out; they are still saved with the account.
    */
   managedDoctypes: string[];
+  /** Meta's subscription state, null until checked; a save that changes the credentials fills it too. */
+  webhook: WebhookState | null;
+  /** True only while a check or an unsubscribe the user started is running. */
+  webhookBusy: boolean;
+  /** What the last save did about the subscription, when it changed the credentials; null otherwise. */
+  subscribedOnSave: WebhookState | null;
+  /** These two throw Meta's refusal for the caller to show. A `silent` check leaves `webhookBusy` alone. */
+  checkWebhook(options?: { silent?: boolean }): Promise<void>;
+  unsubscribeWebhook(): Promise<void>;
 }
 
 export interface AccountFormProps {
@@ -107,3 +120,41 @@ export interface AppendActionsTableProps {
 /** The row a host's toggle adds when switched on; its mappings are the host's presets. */
 export type AppendToggleRow = Pick<AppendAction, "append_to" | "trigger_on"> &
   Partial<Pick<AppendAction, MappingSlot>>;
+
+/** Meta's answer on whether the app is subscribed to the account's WhatsApp Business Account. */
+export interface WebhookState {
+  subscribed: boolean;
+  subscribed_apps: { id?: string; name?: string }[];
+  /** Other accounts on the same WABA, whose webhooks a removal stops too. */
+  shared_with: string[];
+  /** "subscribed" when a save just subscribed the app. */
+  action?: "none" | "subscribed";
+  /** Why subscribing after a save failed; the account is saved regardless. */
+  error?: string;
+}
+
+export type AccountAction = "check" | "unsubscribe";
+
+export interface AccountListRow {
+  name: string;
+  account_name?: string;
+  phone_id?: string;
+  disabled?: 0 | 1;
+}
+
+export interface AccountUsage {
+  doctype: string;
+  count: number;
+}
+
+/** The server calls behind the accounts list; a story or test passes its own. */
+export interface AccountListApi {
+  list(): Promise<AccountListRow[]>;
+  defaultAccount(): Promise<string>;
+  setDefault(name: string): Promise<void>;
+  /** Records per doctype that still link to the account. */
+  usage(name: string): Promise<Record<string, number>>;
+  remove(name: string): Promise<void>;
+  disable(name: string): Promise<void>;
+  enable(name: string): Promise<void>;
+}

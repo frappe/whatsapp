@@ -93,9 +93,9 @@ export interface FlowBuilderProps {
 
 export interface FlowListProps {
   controller: import("./listSession").FlowListSession;
-  /** Offers New flow, Sync from WhatsApp and Delete on Draft Flows. The server checks the permission again. */
+  /** Offers New, Sync and Delete on Draft Flows. The server checks the permission again. */
   canWrite?: boolean;
-  /** Leaves out the title, description, New flow and Sync, for a host that shows them in its own header. */
+  /** Leaves out the title, description and the solid New, for a host that draws them in its own header. */
   hideHeader?: boolean;
   chrome?: Partial<FlowBuilderChrome>;
 }

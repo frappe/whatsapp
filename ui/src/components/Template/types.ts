@@ -152,7 +152,10 @@ export interface TemplateController {
   error: unknown;
   /** fields of `doc.reference_doctype` a variable can name; empty until loaded, or when there is no doctype */
   fieldOptions: VariableItem[];
-  /** Inserts or saves the whole document, then reloads it. Resolves to the docname, or null on failure. */
+  /**
+   * Inserts or saves the whole document and adopts the server's answer in place, without
+   * `loading`. Resolves to the docname, or null on failure.
+   */
   save(): Promise<string | null>;
   reload(): Promise<void>;
   /** the Flows of the WhatsApp Business Account of `doc.whatsapp_account`; null while there is no account */
@@ -222,4 +225,34 @@ export interface TemplateSelectorProps {
   to?: string;
   /** `frappe.get_all` filters that narrow the templates offered */
   filters?: Record<string, unknown>;
+}
+
+/** A row of the templates list: the `WA Template` columns it shows. */
+export interface TemplateListRow {
+  name: string;
+  template_name: string;
+  template_label?: string;
+  template_type: TemplateType;
+  language: string;
+  status: TemplateStatus;
+  whatsapp_account: string;
+  modified: string;
+}
+
+/** A Frappe filter list, `[fieldname, operator, value]` each, as `frappe.client.get_list` takes it. */
+export type TemplateFilters = [string, string, unknown][];
+
+export interface TemplateSyncResult {
+  accounts: number;
+  created: number;
+  updated: number;
+}
+
+/** The server calls behind the templates list; a story or test passes its own. */
+export interface TemplateListApi {
+  /** `search` matches the label or the Meta name. */
+  list(filters: TemplateFilters, search: string): Promise<TemplateListRow[]>;
+  remove(name: string): Promise<void>;
+  accounts(): Promise<{ name: string }[]>;
+  sync(account: string): Promise<{ total_synced: number; total_skipped: number }>;
 }

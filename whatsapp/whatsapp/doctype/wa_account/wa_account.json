@@ -16,6 +16,7 @@
     "access_token",
     "read_receipts_sb",
     "auto_read_receipts",
+    "disabled",
     "append_actions_section",
     "append_actions"
   ],
@@ -27,10 +28,12 @@
       "unique": 1
     },
     {
+      "default": "Active",
       "fieldname": "status",
       "fieldtype": "Select",
       "label": "Status",
-      "options": "Active\nInactive"
+      "options": "Active",
+      "read_only": 1
     },
     {
       "fieldname": "app_id",
@@ -60,13 +63,19 @@
     {
       "fieldname": "read_receipts_sb",
       "fieldtype": "Section Break",
-      "label": "Read Receipts"
+      "label": "Settings"
     },
     {
       "default": "0",
       "fieldname": "auto_read_receipts",
       "fieldtype": "Check",
       "label": "Auto Send Read Receipts"
+    },
+    {
+      "default": "0",
+      "fieldname": "disabled",
+      "fieldtype": "Check",
+      "label": "Disabled"
     },
     {
       "fieldname": "append_actions_section",
@@ -105,7 +114,7 @@
       "link_fieldname": "account"
     }
   ],
-  "modified": "2026-09-28 16:41:37.000000",
+  "modified": "2026-11-30 12:00:00.000000",
   "modified_by": "Administrator",
   "module": "WhatsApp",
   "name": "WA Account",

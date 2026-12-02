@@ -9,6 +9,7 @@ const props = withDefaults(defineProps<MessageListProps>(), {
 	messages: () => [],
 	rowClass: "",
 	canReply: true,
+	windowOpen: true,
 	senderName: "Contact",
 	youLabel: "You",
 	reactedByLabel: "Reacted by",
@@ -185,7 +186,7 @@ onBeforeUnmount(() => {
 
 					<MessageBubble
 						:message="row.message"
-						:can-reply="canReply"
+						:can-reply="canReply && windowOpen"
 						:sender-name="senderName"
 						:you-label="youLabel"
 						:reacted-by-label="reactedByLabel"
@@ -204,6 +205,7 @@ onBeforeUnmount(() => {
 						<!-- the bubble owns the reveal and the Failed guard for this whole pair -->
 						<template #actions>
 							<ReactionPicker
+								v-if="windowOpen"
 								:emojis="reactionEmojis"
 								:selected="ownReaction(row.message)"
 								@select="
@@ -219,7 +221,11 @@ onBeforeUnmount(() => {
 									</template>
 								</Button>
 							</ReactionPicker>
-							<slot name="actions" :message="row.message" />
+							<slot
+								name="actions"
+								:message="row.message"
+								:window-open="windowOpen"
+							/>
 						</template>
 					</MessageBubble>
 				</li>

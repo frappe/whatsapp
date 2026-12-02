@@ -27,3 +27,111 @@ A WA Template stores a **reference DocType**, and all variable values are resolv
 - Append Actions, Server Scripts, and ad-hoc sends all share the same resolution path, so behavior is predictable.
 
 Consequence: a template cannot mix values from multiple unrelated DocTypes. If you need data from a related record, expose it through a field (or a virtual/fetched field) on the reference DocType.
+
+## Flows
+
+### Response mapping lives on the template's Flow button
+
+Flow inputs and Response actions belong to a Flow button on a WA Template, not to the WA Flow.
+
+**Rationale:**
+- The template has the reference DocType. Inputs read from it, and Update Reference writes to it.
+- One Flow can serve several templates, and each template can do something different with the same answers.
+
+### Inputs and actions are JSON on the button row
+
+`flow_inputs` and `flow_response_actions` are JSON fields on `WA Template Button`, not child tables. Their shapes are fixed and validated on save.
+
+**Rationale:**
+- Frappe has no child tables inside child tables.
+- A separate table keyed by button position breaks when buttons are reordered. The row owns its own configuration, so reordering buttons is safe.
+
+### The Flow token carries the button index
+
+A template send puts `<flow_token>:<index>` on each Flow button, where the index counts all the template's buttons. The WA Message stores the bare token.
+
+**Rationale:**
+- Meta's response names neither the button nor the Flow. The index is the only way to find which button, and so which Response actions, a response answers.
+- When the token is missing (some iOS clients), only a template with one Flow button can be matched to its button. Do not guess between several.
+
+### Meta stays the source of truth for a Flow
+
+A Flow is built in the Flow builder (`@whatsapp/ui`) or in Meta's Flow Builder. The Flow builder creates the Flow on Meta first, and every save uploads the Flow JSON to Meta. A WA Flow is then updated through the same sync path that reads Flows from Meta. Desk cannot create a WA Flow by hand. Template sync never overwrites a button's Flow inputs or Response actions.
+
+**Rationale:**
+- There is one copy of a Flow, on Meta. A local draft that Meta has not seen would drift from it, and Meta's validation would come too late.
+- Meta does not store inputs or actions, so an overwrite on sync would lose them.
+
+### Published Flows are read only
+
+The Flow builder opens a Published, Throttled, Blocked or Deprecated Flow read only, with **Make a copy**. A copy is a new draft on Meta (`clone_flow_id`).
+
+**Rationale:**
+- Meta does not allow edits to a published Flow's screens. A copy is the only way to change one.
+
+### Answer keys are stable
+
+The Flow builder generates an answer key once, from the question's label, and keeps it when the label or the screen order changes. Renaming a key that a template maps asks first. Option ids are stable too.
+
+**Rationale:**
+- Response actions and Flow inputs refer to answer keys. Meta's own playground regenerates its keys on every edit and every reorder, which would break those mappings without a sign.
+
+### The screen order is the journey
+
+In the Flow builder, each screen's button goes to the next screen in the list, and the last screen completes the Flow. Reordering screens rewires the buttons. The builder writes the `complete` payload from every question on the way, with the answer keys.
+
+A Flow whose JSON already navigates in another order (jumps, several endings, routing inside `If` or `Switch`) keeps that navigation exactly as written, and the builder shows it read only.
+
+**Rationale:**
+- This matches Meta's playground, and it is what most Flows need.
+- A Flow built by hand must never be rewired by opening it.
+
+### The builder never drops what it can't show
+
+Components and properties that the Flow builder does not edit are kept exactly as written and shown as an **Advanced block**, which can be moved or deleted but not edited. An unedited Flow round-trips to the same JSON.
+
+**Rationale:**
+- The builder must not limit what a Flow can do. The JSON editor is always there for the rest.
+
+### Flows belong to the WhatsApp Business Account
+
+A WA Flow stores the `business_id` of the account that synced it. A template can use any Flow with the same `business_id` as its account. A sync from a second account of the same business does not change the Flow's `whatsapp_account`.
+
+**Rationale:**
+- Meta keeps Flows on the WhatsApp Business Account. Every phone number of the business can send them.
+- If each sync took the Flow, the Flow would move between accounts, and the templates of the other account would fail validation.
+
+### Sensitive values never leave the server
+
+`get_messages` returns labelled answers with sensitive values masked as `null`, and never returns `flow_response`. The message summary leaves sensitive answers out. `flow_response` has permission level 1, which only System Manager can read, so Desk and REST do not return it to other users.
+
+When a response knows its template but not its button, every key that any Flow button of the template marks as sensitive is masked. When a response matches no send, its message text is "Form submitted", and `get_messages` returns the answers unmasked, because nothing says which answers are sensitive.
+
+**Rationale:**
+- A client that hides a value it received still leaked it. The server decides what is shown.
+- One place applies the Flow's `sensitive` list, so every host masks the same answers.
+- Masking more keys than needed is safe. Showing a sensitive key is not.
+
+### Response actions are limited by the permissions of the template author
+
+Response actions run from the webhook with `ignore_permissions`. A template save therefore checks that the user who saves it has `create` permission on a Create Document target, `write` permission on an Update Reference target, and `write` access to the permission level of each target field. The check runs on every save, so a later edit by a user with fewer permissions is checked against that user's permissions. A template sync from Meta skips the check.
+
+A condition gets plain data (`doc` and `message` as dicts, `response` as the answers), not documents.
+
+**Rationale:**
+- Without the check, a user who can write WA Template could make the system write a document or a field that the user cannot write.
+- A document in a condition gives access to `db_set` and other methods that write without a check.
+
+### Missing answers are never written as empty
+
+A Response action skips a field when its answer is missing or `null`.
+
+**Rationale:**
+- A Flow with several outcomes sends different keys on each, and older Flow versions keep answering. An empty write would erase data the customer never answered.
+
+### Throttled and Blocked Flows notify
+
+A Flow status change to Throttled or Blocked fires `on_flow_alert`, as health alerts do.
+
+**Rationale:**
+- Meta limits the sends of a Throttled Flow and refuses a Blocked one, so somebody must act. The **WhatsApp Flow Alert** notification already goes to System Manager.

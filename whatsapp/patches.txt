@@ -17,3 +17,6 @@ whatsapp.patches.v1_0.rename_profiles_to_hash_names
 whatsapp.patches.v1_0.grant_flow_response_read
 whatsapp.patches.v1_0.clear_chat_media_header_handles
 whatsapp.patches.v1_0.replace_archived_profile_status
+whatsapp.patches.v1_0.inactive_to_disabled
+whatsapp.patches.v1_0.add_option_titles_to_flow_outlines
+whatsapp.patches.v1_0.move_api_version_to_v26

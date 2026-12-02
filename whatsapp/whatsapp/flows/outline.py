@@ -130,6 +130,8 @@ class FlowGraph:
 			"component": component.get("type", ""),
 			"type": _answer_type(component),
 		}
+		if options := _option_titles(component):
+			answer["options"] = options
 		return answer, self._is_sensitive(input_screen_id, component)
 
 	def _trace(self, screen_id: str, value, seen: set) -> tuple[str, dict] | None:
@@ -197,6 +199,18 @@ def flatten(payload: dict, prefix: str = ""):
 			yield from flatten(value, f"{prefix}{key}.")
 		else:
 			yield f"{prefix}{key}", value
+
+
+def _option_titles(component: dict) -> dict:
+	"""A dynamic data-source (a `${data.x}` string) is unknown until the Flow runs, so it has none."""
+	options = component.get("data-source")
+	if not isinstance(options, list):
+		return {}
+	return {
+		option["id"]: option["title"]
+		for option in options
+		if isinstance(option, dict) and option.get("id") and option.get("title")
+	}
 
 
 def _answer_type(component: dict) -> str:

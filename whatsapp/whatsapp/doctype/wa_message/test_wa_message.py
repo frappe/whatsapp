@@ -93,7 +93,7 @@ class IntegrationTestWAMessage(IntegrationTestCase):
 	def _make_setting(self):
 		sett = frappe.get_single("WA Settings")
 		sett.whatsapp_api_url = "https://graph.facebook.com"
-		sett.whatsapp_api_version = "v22.0"
+		sett.whatsapp_api_version = "v26.0"
 		sett.webhook_verify_token = "test_verify"
 		sett.webhook_secret = "test_secret"
 		sett.save()
@@ -181,6 +181,16 @@ class IntegrationTestWAMessage(IntegrationTestCase):
 		with self.assertRaises(frappe.ValidationError) as cm:
 			doc.validate()
 		self.assertIn("blocked profile", str(cm.exception).lower())
+
+	@patch("whatsapp.whatsapp.api.whatsapp.WhatsApp.send_message")
+	def test_outgoing_refused_for_disabled_account(self, mock_send):
+		acc = self._make_account()
+		frappe.get_doc("WA Account", acc).update({"disabled": 1}).save()
+		doc = frappe.get_doc(self._make_outgoing(account=acc, message="Hello"))
+		with self.assertRaises(frappe.ValidationError) as cm:
+			doc.insert()
+		self.assertIn("disabled", str(cm.exception))
+		mock_send.assert_not_called()
 
 	# -------------------------------------------------------------------------
 	# from auto-fill

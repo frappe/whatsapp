@@ -1,8 +1,8 @@
 # @whatsapp/ui
 
 Shared WhatsApp components for Frappe apps: the messages attached to one or more reference
-documents, drawn as a flat list in send order, the input that sends into it, and the account
-form an admin configures a number with.
+documents, drawn as a flat list in send order, the input that sends into it, and the settings
+panel an admin configures templates, Flows and numbers with.
 
 The package ships **raw `.vue`/`.ts` source** — there is no build step and no published
 bundle. The host app's bundler compiles it in place, so the host owns the toolchain,
@@ -180,6 +180,121 @@ controller clears what the send consumed as soon as the send starts: a text send
 draft, the attachment and the reply, a media send only the attachment and the reply, because
 its body was the caption and whatever is still typed in the box is a separate unsent message.
 
+### The settings panel
+
+`<WhatsAppSettings>` is the whole WhatsApp settings screen: tabs for Templates, Flows,
+Accounts and Advanced (the `WA Settings` single), with a page for each template and account.
+It loads and saves by itself, so a host only mounts it.
+
+```vue
+<script setup>
+import { WhatsAppSettings } from "@whatsapp/ui/Settings";
+
+const dirty = ref(false);
+const builderOpen = ref(false);
+</script>
+
+<template>
+  <!-- the panel draws no padding of its own -->
+  <div class="h-full px-10 py-8">
+    <WhatsAppSettings v-model:dirty="dirty" v-model:builder-open="builderOpen" />
+  </div>
+</template>
+```
+
+**It draws no outer padding**, so its heading, tabs and lists sit flush with the box the host
+gives it, and the host's own padding lines it up with the host's other settings pages. It fills
+that box's height and scrolls inside it. Leave at least 12px around it: a list row's hover
+surface reaches that far past the row's text, which stays in line with the heading and the
+search box. A page's back button and a focused control's ring also reach past the content.
+
+**A site with no WhatsApp account gets one setup screen and no tabs.** It says what connecting a
+number gives and what the user needs from their Meta app, and its New (the screen's one solid
+button, so the header has none) opens the new-account page. A user who cannot create accounts
+sees no button and is told to ask an administrator. The tabs appear when the first account is
+created, on Accounts with the new account in the list, and the setup screen comes back when
+the last account is deleted. Until both the permissions and the accounts have answered, the
+panel draws only its heading and a loader, so neither screen shows before the other. If the
+accounts fail to load, the panel shows the tabs, and the Accounts tab has the error and Retry.
+The screen to draw is `homeScreen()` in `Settings/homeScreen.ts`.
+
+- **`initialTab`**: `templates` (the default), `flows`, `accounts` or `advanced`.
+- **`dirty`**: true while a page or the Advanced tab has unsaved changes. The panel asks before
+  its own Back drops them; the host uses `dirty` to guard its own navigation.
+- **`builderOpen`**: true while the Flow builder is open over the panel. A host that shows the
+  panel in a dialog stops that dialog from closing on an outside click while it is true.
+- **`headless`**: leaves out the panel's titles, back buttons and Save. A host that draws
+  them itself (a phone header) calls the exposed `back()`, `save()` and `discard()` and reads
+  `title`, `saving` and `view`.
+- **`actionsTarget`**: a selector the active tab's primary button (New, Save) teleports to,
+  such as a phone action bar. The setup screen's New goes there too, and is then not drawn on
+  the screen.
+- **`showAppendActions`**: `false` hides the account's Append Actions table, for a host that
+  manages its own rows.
+- **`#header="{ title, dirty }"`**: replaces the panel's title and description on the tabs
+  screen, for a host that draws its own heading. The primary button stays beside it. The default
+  is a `text-md-semibold` title with a Not Saved badge while `dirty`, over a `text-p-sm`
+  description.
+- **`#account-settings="{ doc, controller }"`**: more settings right under the account form's
+  Settings section; `controller` is the page's `useAccount()`, for `useAppendToggle`. The slot
+  has no margin or gap of its own, so the host spaces its content (`mt-4` matches the form's
+  fields).
+- **`created(kind, name)`**: a template or an account was created.
+- **`newTemplate(referenceDoctype?)`** (exposed): opens a new template, for a picker on a
+  document that offers "create a template". A template is sent from an account, so on the
+  setup screen the call does nothing and the screen stays. Before the accounts have answered,
+  the call opens the form.
+
+The tabs follow the user's permissions, from `get_settings_permissions`, so a reader sees no
+New, Sync, Delete or Save. Strings go through the host's global `__`.
+
+**Templates** are listed with a search box, `@framework/ui`'s `Filter` (status, type,
+language, account, reference DocType, created on, created by) and Sync. The filters run on the
+server. Sync pulls each active account's templates from Meta.
+
+**Accounts** are listed with their Phone ID and an Enabled switch on each row. The switch saves
+at once: turning an account on needs no confirmation, turning it off asks first and lists what
+stops. If the save fails the switch goes back and a toast says why. A reader sees the switch but
+cannot change it. With more than one account, the default one has a gray Default badge.
+Deleting the default account is refused while others remain. An account that messages,
+contacts, templates or logs still link to cannot be deleted, so the panel lists what links to it
+and offers to disable it instead.
+
+**Account page**: Save stays in the header, inactive until something changes, with an Enabled
+switch to its left. On the page the switch is a field like any other: it makes the page unsaved
+and takes effect on Save, and turning it off asks first. A new account has no switch, because it
+starts enabled. The ⋯ menu has Check subscription. Meta sends an account's events only when the
+app is subscribed to its WhatsApp Business Account (WABA), so the menu also shows Unsubscribe
+from Meta, but only once Meta says the app is subscribed. The panel asks Meta about that in the
+background when the account opens; the menu shows a spinner only for a check or an unsubscribe
+the user started. An account without a Business ID has no menu. A save that creates the account
+or changes its Business ID, App ID or access token subscribes the app if it is not subscribed,
+and a toast says so or says why Meta refused. Any other save leaves the subscription as it is,
+so an unsubscribed account stays unsubscribed. Unsubscribing stops webhooks for every account on
+the same WABA, and the confirmation names them.
+
+**Opening and saving a page.** The header of a template or account page does not move: Save is
+there from the first frame and inactive until there is a change, and the title and status come
+from the list's row until the document loads. A save does not load the document again.
+`useAccount().save()` and `useTemplate().save()` adopt the server's answer in place and leave
+`loading` false, so the form stays mounted and only Save shows the wait.
+
+The parts are exported too, for a host that lays them out itself: `TemplateList` with
+`useTemplateList()`, `AccountList` with `useAccountList()`, `AccountEnabledSwitch` and
+`AccountMenu` (each on a `useAccount()` controller) and `SettingsForm` with
+`useWhatsAppSettings()`. `AccountForm` does not show whether the account is enabled, so a host
+that draws its own page puts `AccountEnabledSwitch` beside its Save.
+
+A list's rows keep their text flush with the list's edges, and the hover surface reaches 12px
+past them on each side, so leave 12px beside a list.
+
+**One solid button per screen.** `TemplateList` draws no solid button. The host draws the
+screen's solid New beside its own heading and runs the same handler as the list's `new` event.
+An empty list hides its toolbar and offers New and Sync as subtle buttons in the empty state, so
+the host's New stays the only solid one. A search or filters that match nothing keep the toolbar
+and offer Clear filters. A user without `can-write` sees no buttons. Delete is in each row's
+menu and asks with `dialog.danger`, so the host mounts `<Dialogs />`.
+
 ### The account form
 
 `useAccount()` and `AccountForm` render one `WA Account`: the plain fields and the Append
@@ -224,7 +339,8 @@ does not run it, and the Append Actions table leaves it out, so `controller.mana
 filtered from both the rows and the Append To choices. The row still saves with the account.
 
 The host draws the switch in the `settings` slot (scoped with `doc`), rendered as further fields of
-the Settings section, under Auto Send Read Receipts and spaced like its fields.
+the Settings section, under Auto Send Read Receipts. The slot adds no margin or gap, so the host
+spaces what it draws there (`mt-4` matches the form's fields).
 `useAppendToggle(controller, row)` is the switch's model: true while the account has a row for
 `row.append_to`, adding `row` when turned on and removing it when turned off. An existing row is
 kept as it is, so turning a setting on never overwrites saved mappings.
@@ -248,7 +364,7 @@ const createTickets = useAppendToggle(account, TICKET_ACTION);
 <template>
   <AccountForm :controller="account">
     <template #settings>
-      <Checkbox v-model="createTickets" label="Create tickets" />
+      <Checkbox v-model="createTickets" class="mt-4" label="Create tickets" />
     </template>
   </AccountForm>
 </template>
@@ -417,13 +533,15 @@ const builder = useFlowBuilder({ name: flowName, canWrite })  // get_flow_for_bu
 ```
 
 - **`FlowList`** draws the title, the table, its skeleton, its empty state and a load error with
-  Retry. It emits `open(name)` and `new`. With `can-write` it also draws New flow (in the header
-  and the empty state), Sync from WhatsApp (when the controller has an account), and Delete on
-  each Draft row: Delete asks with `dialog.danger`, calls `delete_flow` and reloads the list. A
+  Retry. It emits `open(name)` and `new`. With `can-write` it also draws New (solid in the header,
+  subtle in the empty state), Sync (when the controller has an account), and Delete on each Draft
+  row: a second click on Delete confirms, then it calls `delete_flow` and reloads the list. A
   refusal, such as templates still using the Flow, shows as a toast. Without `can-write` the list
   is read only. The host decides `can-write` from the user's permission; the server checks it again.
-  With `hide-header`, the title, description, New flow and Sync are left out, for a host that puts
-  them in its own header (the controller's `sync()` and `syncing` drive a host's Sync button).
+  An empty list hides its search, filter and Sync, and offers New and Sync in the empty state.
+  With `hide-header`, the title, description and the solid New are left out, for a host that
+  draws them in its own header. The screen has one solid button either way: the list's own
+  header New, or with `hide-header` the host's.
 - **`NewFlowDialog`** asks for the name, the categories and a starting point (Blank, or a copy
   of a listed Flow, which is `create_flow` with `clone_from`). `FlowNameError` and
   `FlowCategoriesError` show on their field; other errors under the form. It emits
@@ -873,6 +991,20 @@ get_sendable_templates(reference_doctype, reference_docname, filters)
 create_template_and_push(doc_data, account_name)
 ```
 
+The settings panel also calls these, from `whatsapp.whatsapp.doctype.wa_account.wa_account`:
+
+```
+get_settings_permissions()
+get_account_usage(account)
+check_webhook_subscription(account)
+subscribe_webhook(account)
+unsubscribe_webhook(account)
+ensure_webhook_subscription(account)
+```
+
+`get_settings_permissions` and `get_account_usage` run the host's `whatsapp_access_guard`
+hooks.
+
 `references` travels as a **JSON string** — the app validates whitelisted arguments against
 their type annotations, and that parameter is annotated `str`, so a raw array is rejected
 before the method runs. `useMessages()` stringifies it for you.
@@ -994,10 +1126,6 @@ blanket rule is what kept this package fetch-free for longer than it should have
   width, unless a host fills it: this package knows a **sender name**, not a contact record.
 - **No message grouping.** Consecutive messages are not merged; the only structure the list
   imposes is a **day separator**.
-- **No account or settings management.** Choosing the WhatsApp account and enabling the
-  channel stay in the host (or the desk UI). Editing templates is desk-side too: point a
-  "create a template" affordance at `/app/wa-template/new`, or call the controller's
-  `createTemplate()`.
 
 ## Types
 
@@ -1015,6 +1143,11 @@ From `./Account`: `WhatsAppAccount`, `AppendAction`, `AccountController`, `UseAc
 `TemplateFormProps`, `TemplatePreviewProps`, `TemplateBodyEditorProps`, `FlowButtonEditorProps`,
 `FlowButtonChrome`, `FlowInput`, `ResponseAction`, `ResponseActionKind`, `ResponseMapping`,
 `FlowOutline`, `FlowOutlineAnswer`, `WhatsAppFlowOption`, `Loaded`.
+
+From `./Settings`: `SettingsTab`, `SettingsPermissions`, `WhatsAppSettingsDoc`,
+`WhatsAppSettingsController`. The list parts add `TemplateListRow`, `TemplateListApi`,
+`TemplateFilters`, `TemplateSyncResult` (from `./Template`) and `AccountListRow`,
+`AccountListApi`, `AccountUsage`, `WebhookState`, `AccountAction` (from `./Account`).
 
 The generic helper components live beside them, under `./common`: `MediaPreviewDialogProps`,
 `ReactionPickerProps`. `MediaKind` and `MediaAttachment` come from the package root.

@@ -2,7 +2,7 @@
 
 ## What this is
 
-Official WhatsApp integration for Frappe CRM. A Frappe app that provides DocTypes and utilities for interacting with the WhatsApp Business Cloud API (Graph API v22.0).
+Official WhatsApp integration for Frappe CRM. A Frappe app that provides DocTypes and utilities for interacting with the WhatsApp Business Cloud API (Graph API v26.0).
 
 ## Repo structure
 
