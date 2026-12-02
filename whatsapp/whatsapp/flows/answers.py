@@ -18,7 +18,9 @@ class FlowAnswers:
 
 	def __init__(self, response: dict, outline: FlowOutline | None, sensitive: list[str]):
 		self.values = dict(flatten(response))
-		self.labels = {answer["key"]: answer["label"] for answer in outline.answers} if outline else {}
+		answers = outline.answers if outline else []
+		self.labels = {answer["key"]: answer["label"] for answer in answers}
+		self.options = {answer["key"]: answer.get("options") or {} for answer in answers}
 		self.sensitive = set(sensitive)
 
 	def rows(self) -> list[dict]:
@@ -39,9 +41,15 @@ class FlowAnswers:
 		return {
 			"key": key,
 			"label": self.labels.get(key) or key,
-			"value": None if masked else self.values[key],
+			"value": None if masked else self._titled(key, self.values[key]),
 			"masked": masked,
 		}
+
+	def _titled(self, key: str, value):
+		options = self.options.get(key) or {}
+		if isinstance(value, list):
+			return [options.get(item, item) if isinstance(item, str) else item for item in value]
+		return options.get(value, value) if isinstance(value, str) else value
 
 
 def response_outline(flow, flow_template: str | None) -> FlowOutline | None:
