@@ -9,6 +9,8 @@ import requests
 
 from whatsapp.whatsapp.api.meta_errors import describe_meta_error
 
+DEFAULT_API_VERSION = "v26.0"
+
 
 class WhatsApp:
 	def __init__(self, args):
@@ -17,7 +19,7 @@ class WhatsApp:
 		self.access_token = args.access_token
 		self.phone_number_id = args.phone_number_id
 		self.base_url = getattr(args, "base_url", "https://graph.facebook.com")
-		self.api_version = getattr(args, "api_version", "v23.0")
+		self.api_version = getattr(args, "api_version", None) or DEFAULT_API_VERSION
 		self.account_name = getattr(args, "account_name", None)
 
 	def _request(self, method, endpoint, **kwargs):

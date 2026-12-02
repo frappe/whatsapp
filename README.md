@@ -74,7 +74,7 @@ Open **WA Settings** in Desk.
 | Webhook Verify Token | Any string you choose. You repeat it on Meta in the next step. |
 | Webhook Secret | The **App Secret** from the app's **App Settings > Basic** page. Every webhook delivery is checked against it with HMAC-SHA256. If left blank, deliveries are accepted unverified, but Flow status events are ignored. |
 | API Url | Defaults to `https://graph.facebook.com`. |
-| API Version | Defaults to `v23.0`. |
+| API Version | Defaults to `v26.0`. |
 
 Leave **Default Account** empty for now. The first account you create fills it in.
 
