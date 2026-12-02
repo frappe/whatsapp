@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, provide } from "vue";
-import { Alert, ErrorMessage } from "frappe-ui";
+import { ErrorMessage } from "frappe-ui";
 import { CommitKey, FormLayout, NO_COMMIT } from "@framework/ui/components/FormLayout";
 import AppendActionsTable from "./AppendActionsTable.vue";
 import { accountLayout } from "./accountLayout";
@@ -10,7 +10,7 @@ import type { AccountFormProps } from "./types";
 const props = withDefaults(defineProps<AccountFormProps>(), { showAppendActions: true });
 
 defineSlots<{
-	/** host settings, spaced as further fields of the Settings section under Auto Send Read Receipts */
+	/** Host settings, right under the Settings section. The host sets the spacing. */
 	settings?: (props: { doc: AccountFormProps["controller"]["doc"] }) => unknown;
 }>();
 
@@ -23,17 +23,8 @@ const errorMessage = computed(() => serverErrorMessage(props.controller.error));
 
 <template>
 	<div class="flex flex-col text-ink-gray-8">
-		<Alert
-			v-if="controller.doc.disabled"
-			theme="amber"
-			title="This number is paused. Incoming messages are saved, but nothing is sent."
-			class="mb-5"
-			data-testid="whatsapp-account-disabled"
-		/>
 		<FormLayout v-model:doc="controller.doc" :layout="layout" />
-		<div v-if="$slots.settings" class="mt-4 flex flex-col gap-4">
-			<slot name="settings" :doc="controller.doc" />
-		</div>
+		<slot name="settings" :doc="controller.doc" />
 
 		<div v-if="showAppendActions" class="mt-5 border-t border-outline-elevation-2 pt-5">
 			<div class="text-base-medium text-ink-gray-9">Append Actions</div>

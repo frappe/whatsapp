@@ -7,6 +7,8 @@ export class AccountListSession {
   loading = false;
   loaded = false;
   error: unknown = null;
+  /** Accounts whose Enabled switch is saving. */
+  toggling: string[] = [];
 
   constructor(private api: AccountListApi) {}
 
@@ -18,9 +20,16 @@ export class AccountListSession {
       this.loaded = true;
     } catch (e) {
       this.error = e;
+      // No rows and no answer is not an empty list.
+      if (!this.rows.length) this.loaded = false;
     } finally {
       this.loading = false;
     }
+  }
+
+  get state(): "loading" | "error" | "empty" | "rows" {
+    if (!this.loaded) return this.error ? "error" : "loading";
+    return this.rows.length ? "rows" : "empty";
   }
 
   /** Something has to stay the default, so it goes last. The server refuses it too. */
@@ -51,5 +60,29 @@ export class AccountListSession {
   async disable(name: string) {
     await this.api.disable(name);
     await this.load();
+  }
+
+  isToggling(name: string) {
+    return this.toggling.includes(name);
+  }
+
+  /** The row changes at once and goes back if the server refuses; the refusal is thrown. */
+  async setEnabled(name: string, enabled: boolean) {
+    if (this.isToggling(name)) return;
+    this.setDisabled(name, enabled ? 0 : 1);
+    this.toggling = [...this.toggling, name];
+    try {
+      await (enabled ? this.api.enable(name) : this.api.disable(name));
+    } catch (e) {
+      this.setDisabled(name, enabled ? 1 : 0);
+      throw e;
+    } finally {
+      this.toggling = this.toggling.filter((other) => other !== name);
+    }
+  }
+
+  // Rows are replaced, not changed in place, because `useAccountList` is shallowly reactive.
+  private setDisabled(name: string, disabled: 0 | 1) {
+    this.rows = this.rows.map((row) => (row.name === name ? { ...row, disabled } : row));
   }
 }

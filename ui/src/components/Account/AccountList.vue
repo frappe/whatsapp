@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef } from "vue";
-import { Badge, Button, Dialog, Dropdown, Skeleton, toast } from "frappe-ui";
-import { List, ListCell, ListRow, ListRows } from "frappe-ui/list";
+import { computed, ref, shallowRef, useTemplateRef } from "vue";
+import { useElementSize } from "@vueuse/core";
+import { Badge, Button, Dialog, Dropdown, Skeleton, Switch, toast } from "frappe-ui";
+import { List, ListCell, ListHeader, ListHeaderCell, ListRow, ListRows } from "frappe-ui/list";
 import { translate as __ } from "@framework/ui/utils/translate";
+import ListEmptyState from "../common/ListEmptyState.vue";
+import DisableAccountDialog from "./DisableAccountDialog.vue";
 import { serverErrorMessage } from "../../utils/serverError";
 import type { AccountListSession } from "./listSession";
 import type { AccountListRow, AccountUsage } from "./types";
@@ -17,13 +20,26 @@ const USAGE_LABELS: Record<string, () => string> = {
 	"WA Log": () => __("Logs"),
 };
 
+const SKELETON_ROWS = 2;
+
+const root = useTemplateRef<HTMLElement>("root");
+const { width } = useElementSize(root);
+const compact = computed(() => width.value > 0 && width.value < 640);
+
 const deleting = shallowRef<AccountListRow | null>(null);
+const disabling = shallowRef<AccountListRow | null>(null);
 const linked = ref<AccountUsage[]>([]);
 const working = ref(false);
 
-const columns = computed(() => ["minmax(0,1fr)", "auto", ...(props.canWrite ? ["2.5rem"] : [])]);
+const state = computed(() => props.controller.state);
 const multiple = computed(() => props.controller.rows.length > 1);
-const firstLoad = computed(() => !props.controller.loaded && !props.controller.error);
+
+const columns = computed(() => [
+	"minmax(0,2fr)",
+	...(compact.value ? [] : ["minmax(0,1fr)"]),
+	"3.5rem",
+	...(props.canWrite ? ["1.75rem"] : []),
+]);
 
 function title(row: AccountListRow) {
 	return row.account_name || row.name;
@@ -49,6 +65,28 @@ function options(row: AccountListRow) {
 function askDelete(row: AccountListRow) {
 	linked.value = [];
 	deleting.value = row;
+}
+
+function toggle(row: AccountListRow, enabled: boolean) {
+	if (enabled) setEnabled(row, true);
+	else disabling.value = row;
+}
+
+function confirmDisable() {
+	const row = disabling.value!;
+	disabling.value = null;
+	setEnabled(row, false);
+}
+
+async function setEnabled(row: AccountListRow, enabled: boolean) {
+	try {
+		await props.controller.setEnabled(row.name, enabled);
+		toast.success(
+			enabled ? __("{0} is enabled", [title(row)]) : __("{0} is disabled", [title(row)])
+		);
+	} catch (e) {
+		toast.error(serverErrorMessage(e));
+	}
 }
 
 async function setDefault(row: AccountListRow) {
@@ -120,50 +158,53 @@ const dialogActions = computed(() => {
 </script>
 
 <template>
-	<div class="flex flex-col gap-6 text-ink-gray-8">
-		<div
-			v-if="controller.error && !controller.loaded"
-			class="flex flex-col items-center gap-3 py-16 text-center"
-		>
+	<div ref="root" class="flex flex-col gap-6 text-ink-gray-8">
+		<div v-if="state === 'error'" class="flex flex-col items-center gap-3 py-16 text-center">
 			<p class="text-p-base text-ink-gray-7">
 				{{ __("Couldn't load accounts") }}: {{ serverErrorMessage(controller.error) }}
 			</p>
 			<Button :label="__('Retry')" @click="controller.load()" />
 		</div>
 
-		<div
-			v-else-if="controller.loaded && !controller.rows.length"
-			class="flex flex-col items-center gap-3 py-16 text-center"
+		<!-- The host draws the screen's one solid New, so the button here is subtle. -->
+		<ListEmptyState
+			v-else-if="state === 'empty'"
+			icon="lucide-phone"
+			:title="__('No WhatsApp accounts yet')"
+			:description="__('Add one to start messaging.')"
 		>
-			<div class="flex size-12 items-center justify-center rounded-full bg-surface-gray-2">
-				<span class="lucide-phone size-6 text-ink-gray-6" aria-hidden="true" />
-			</div>
-			<div class="flex flex-col gap-1">
-				<p class="text-base-medium text-ink-gray-8">
-					{{ __("No WhatsApp accounts yet") }}
-				</p>
-				<p class="text-p-sm text-ink-gray-6">{{ __("Add one to start messaging.") }}</p>
-			</div>
-			<Button
-				v-if="canWrite"
-				variant="solid"
-				icon-left="lucide-plus"
-				:label="__('Add account')"
-				@click="emit('new')"
-			/>
-		</div>
+			<template v-if="canWrite" #default>
+				<Button
+					variant="subtle"
+					icon-left="lucide-plus"
+					:label="__('New')"
+					@click="emit('new')"
+				/>
+			</template>
+		</ListEmptyState>
 
+		<!-- `-mx-3` with `list-row-px-3`: the text stays flush with the heading and the hover surface reaches 12px past it. -->
 		<List
 			v-else
 			:columns="columns"
-			:row-height="56"
-			class="list-row-px-3 [&_[data-slot=list-divider]]:border-outline-elevation-2"
+			:row-height="44"
+			class="-mx-3 list-row-px-3 [&_[data-slot=list-divider]]:border-outline-elevation-2 [&_[data-slot=list-header-border]]:border-outline-elevation-2"
 		>
-			<ListRows v-if="firstLoad" :items="[{ name: 0 }, { name: 1 }]">
+			<ListHeader>
+				<ListHeaderCell>{{ __("Name") }}</ListHeaderCell>
+				<ListHeaderCell v-if="!compact">{{ __("Phone ID") }}</ListHeaderCell>
+				<ListHeaderCell>{{ __("Enabled") }}</ListHeaderCell>
+				<ListHeaderCell v-if="canWrite" />
+			</ListHeader>
+			<ListRows
+				v-if="state === 'loading'"
+				:items="Array.from({ length: SKELETON_ROWS }, (_, i) => ({ name: i }))"
+			>
 				<template #default="{ value }">
 					<ListRow :value="value">
 						<ListCell><Skeleton class="h-4 w-40 rounded-4" /></ListCell>
-						<ListCell />
+						<ListCell v-if="!compact"><Skeleton class="h-4 w-28 rounded-4" /></ListCell>
+						<ListCell><Skeleton class="h-4 w-[26px] rounded-full" /></ListCell>
 						<ListCell v-if="canWrite" />
 					</ListRow>
 				</template>
@@ -172,29 +213,39 @@ const dialogActions = computed(() => {
 				<template #default="{ item, value }">
 					<ListRow :value="value" @click="emit('open', (item as AccountListRow).name)">
 						<ListCell>
-							<div class="flex min-w-0 flex-col gap-0.5">
+							<div class="flex min-w-0 items-center gap-2">
 								<span class="truncate text-base-medium text-ink-gray-8">
 									{{ title(item as AccountListRow) }}
 								</span>
-								<span class="truncate text-p-sm text-ink-gray-5">
-									{{ __("Phone ID: {0}", [item.phone_id || "-"]) }}
-								</span>
-							</div>
-						</ListCell>
-						<ListCell>
-							<div class="flex items-center gap-2">
-								<Badge
-									v-if="item.disabled"
-									variant="subtle"
-									theme="gray"
-									:label="__('Disabled')"
-								/>
 								<!-- With one account there is nothing to choose between, so the default goes unnamed. -->
 								<Badge
 									v-if="multiple && item.name === controller.defaultAccount"
+									class="shrink-0"
 									variant="subtle"
-									theme="blue"
+									theme="gray"
 									:label="__('Default')"
+								/>
+							</div>
+						</ListCell>
+						<ListCell v-if="!compact">
+							<span class="truncate text-base tabular-nums text-ink-gray-7">
+								{{ item.phone_id }}
+							</span>
+						</ListCell>
+						<ListCell>
+							<!-- The switch saves by itself, so a click on it must not open the row. -->
+							<div
+								class="flex transition-opacity"
+								:class="{ 'pointer-events-none opacity-50': controller.isToggling(item.name) }"
+								:aria-busy="controller.isToggling(item.name)"
+								@click.stop
+							>
+								<Switch
+									size="sm"
+									:model-value="!item.disabled"
+									:disabled="!canWrite"
+									:aria-label="__('{0} enabled', [title(item as AccountListRow)])"
+									@update:model-value="(on: boolean) => toggle(item as AccountListRow, on)"
 								/>
 							</div>
 						</ListCell>
@@ -212,6 +263,13 @@ const dialogActions = computed(() => {
 				</template>
 			</ListRows>
 		</List>
+
+		<DisableAccountDialog
+			:open="Boolean(disabling)"
+			:account="disabling ? title(disabling) : ''"
+			@update:open="(open) => !open && (disabling = null)"
+			@confirm="confirmDisable"
+		/>
 
 		<Dialog
 			:open="Boolean(deleting)"

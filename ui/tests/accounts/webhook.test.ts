@@ -40,20 +40,21 @@ describe("credentialsChanged", () => {
 describe("accountMenu", () => {
   const subscribed = { subscribed: true, subscribed_apps: [], shared_with: [] };
 
-  it("offers Disable and no Meta actions until the account has a Business ID", () => {
-    expect(accountMenu(account({ business_id: "" }), null)).toEqual(["disable"]);
+  it("is empty until the account has a Business ID", () => {
+    expect(accountMenu(account({ business_id: "" }), null)).toEqual([]);
   });
 
-  it("offers Enable on a disabled account", () => {
-    expect(accountMenu(account({ disabled: 1 }), null)).toEqual(["enable", "check"]);
+  it("leaves enabling and disabling to the Enabled switch", () => {
+    expect(accountMenu(account({ disabled: 1 }), null)).toEqual(["check"]);
+    expect(accountMenu(account({ disabled: 0 }), null)).toEqual(["check"]);
   });
 
   it("hides Unsubscribe until Meta confirms the app is subscribed", () => {
-    expect(accountMenu(account(), null)).toEqual(["disable", "check"]);
-    expect(accountMenu(account(), { ...subscribed, subscribed: false })).toEqual(["disable", "check"]);
+    expect(accountMenu(account(), null)).toEqual(["check"]);
+    expect(accountMenu(account(), { ...subscribed, subscribed: false })).toEqual(["check"]);
   });
 
   it("offers Unsubscribe once subscribed", () => {
-    expect(accountMenu(account(), subscribed)).toEqual(["disable", "check", "unsubscribe"]);
+    expect(accountMenu(account(), subscribed)).toEqual(["check", "unsubscribe"]);
   });
 });

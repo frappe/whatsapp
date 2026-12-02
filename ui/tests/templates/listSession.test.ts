@@ -110,6 +110,52 @@ describe("TemplateListSession", () => {
     expect(list.multipleAccounts).toBe(true);
   });
 
+  it("is loading until the first answer, then shows rows", async () => {
+    const list = new TemplateListSession(fakeApi());
+    expect(list.state).toBe("loading");
+
+    await list.load();
+
+    expect(list.state).toBe("rows");
+  });
+
+  it("is empty when the site has no templates", async () => {
+    const list = new TemplateListSession(fakeApi({ list: vi.fn(async () => []) }));
+
+    await list.load();
+
+    expect(list.state).toBe("empty");
+  });
+
+  it("tells no matches from empty, for a search and for filters", async () => {
+    const list = new TemplateListSession(fakeApi({ list: vi.fn(async () => []) }));
+
+    await list.setSearch("order");
+    expect(list.state).toBe("noMatches");
+
+    await list.setSearch("");
+    await list.setFilters([["status", "=", "Rejected"]]);
+    expect(list.state).toBe("noMatches");
+  });
+
+  it("is an error only while there is nothing to show", async () => {
+    const api = fakeApi({
+      list: vi
+        .fn()
+        .mockRejectedValueOnce(new Error("timeout"))
+        .mockResolvedValueOnce([row("A")])
+        .mockRejectedValueOnce(new Error("timeout")),
+    });
+    const list = new TemplateListSession(api);
+
+    await list.load();
+    expect(list.state).toBe("error");
+
+    await list.load();
+    await list.load();
+    expect(list.state).toBe("rows");
+  });
+
   it("syncs every active account and totals what each brought in", async () => {
     const api = fakeApi({ accounts: vi.fn(async () => [{ name: "Main" }, { name: "Support" }]) });
     const list = new TemplateListSession(api);
@@ -119,7 +165,6 @@ describe("TemplateListSession", () => {
     expect(api.sync).toHaveBeenCalledWith("Main");
     expect(api.sync).toHaveBeenCalledWith("Support");
     expect(result).toEqual({ accounts: 2, created: 2, updated: 4 });
-    expect(list.syncedAt).not.toBeNull();
     expect(api.list).toHaveBeenCalled();
   });
 
@@ -131,7 +176,7 @@ describe("TemplateListSession", () => {
 
     expect(result).toEqual({ accounts: 0, created: 0, updated: 0 });
     expect(api.sync).not.toHaveBeenCalled();
-    expect(list.syncedAt).toBeNull();
+    expect(api.list).not.toHaveBeenCalled();
   });
 
   it("throws a failed sync and clears the syncing flag", async () => {

@@ -8,7 +8,9 @@ import type { FlowListSession } from "../FlowBuilder/listSession";
 import type { FlowBuilderChrome } from "../FlowBuilder/chrome";
 import TemplateForm from "../Template/TemplateForm.vue";
 import TemplatePreview from "../Template/TemplatePreview.vue";
-import { useTemplate } from "../Template/useTemplate";
+import { LOCK_REASON, useTemplate } from "../Template/useTemplate";
+import { TEMPLATE_STATUS_THEME } from "../Template/status";
+import type { TemplateListRow } from "../Template/types";
 import type { FlowButtonChrome } from "../Template/flowChrome";
 import { serverErrorMessage } from "../../utils/serverError";
 import FlowBuilderDialog from "./FlowBuilderDialog.vue";
@@ -17,6 +19,8 @@ import SubpageHeader from "./SubpageHeader.vue";
 const props = defineProps<{
 	/** Empty for a new template, which the first save creates. */
 	name: string;
+	/** The templates list's row for this template, which the header draws from until the template loads. */
+	listRow?: TemplateListRow;
 	/** Prefilled on a new template, for a picker that opens this page from a document. */
 	referenceDoctype?: string;
 	canWrite?: boolean;
@@ -43,15 +47,28 @@ const newFlowList = shallowRef<FlowListSession | null>(null);
 if (template.isNew && props.referenceDoctype)
 	template.doc.reference_doctype = props.referenceDoctype;
 
+// From the prop, not the controller: a created template leaves this page, so until then the
+// header stays the new template's.
+const isNew = computed(() => !props.name);
+const shown = computed(() => (template.loading && props.listRow) || template.doc);
 const title = computed(() =>
-	template.isNew
-		? __("New template")
-		: template.doc.template_label || template.doc.template_name || ""
+	isNew.value ? __("New template") : shown.value.template_label || shown.value.template_name || ""
 );
 const loadFailed = computed(
 	() => Boolean(template.error) && !template.isNew && !template.doc.name
 );
 const editable = computed(() => props.canWrite && template.editable && !loadFailed.value);
+const indicator = computed(() => {
+	if (loadFailed.value) return null;
+	const status = template.loading && props.listRow?.status;
+	return status ? { label: status, theme: TEMPLATE_STATUS_THEME[status] } : template.indicator;
+});
+// Save keeps its place from the first frame: while the template loads, the list's status says
+// whether Meta has locked it.
+const showSave = computed(() => {
+	if (!template.loading) return editable.value;
+	return props.canWrite && !(props.listRow && props.listRow.status in LOCK_REASON);
+});
 // Manage Flows leaves this page, so it waits until nothing is left to lose.
 const canLeaveForFlows = computed(
 	() => props.canReadFlows && !template.isNew && !template.isDirty
@@ -99,10 +116,11 @@ defineExpose({
 			:headless="headless"
 			:actions-target="actionsTarget"
 			:title="title"
-			:indicator="loadFailed ? null : template.indicator"
-			:show-save="editable && (template.isDirty || template.isNew)"
+			:indicator="indicator"
+			:show-save="showSave"
+			:save-disabled="template.loading || (!template.isDirty && !isNew)"
 			:saving="template.saving"
-			:save-label="template.isNew ? __('Create') : __('Save')"
+			:save-label="isNew ? __('Create') : __('Save')"
 			@back="emit('back')"
 			@save="save"
 		>

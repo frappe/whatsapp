@@ -11,6 +11,7 @@ import {
   type WhatsAppAccount,
 } from "./types";
 import { credentialsChanged } from "./webhook";
+import { withoutNulls } from "../../utils/savedDoc";
 import { serverErrorMessage } from "../../utils/serverError";
 
 const DOCTYPE = "WA Account";
@@ -37,7 +38,8 @@ export function useAccount(options: UseAccountOptions = {}): AccountController {
   const docName = ref(toValue(options.name) || "");
   const blank = () => emptyAccount(options.defaults);
   const doc = ref<WhatsAppAccount>(blank());
-  const loadedJson = ref("");
+  // Starts equal to the blank document, so an account is not dirty while it loads.
+  const loadedJson = ref(JSON.stringify(doc.value));
   const loading = ref(false);
   const saving = ref(false);
   const error = ref<unknown>(null);
@@ -92,6 +94,11 @@ export function useAccount(options: UseAccountOptions = {}): AccountController {
     loadedJson.value = JSON.stringify(account);
   }
 
+  function loadRowOptions(account: WhatsAppAccount) {
+    const doctypes = new Set(account.append_actions.map((row) => row.append_to).filter(Boolean));
+    return Promise.all([...doctypes].map(loadOptions));
+  }
+
   async function reload() {
     if (!docName.value) {
       adopt(blank());
@@ -105,8 +112,7 @@ export function useAccount(options: UseAccountOptions = {}): AccountController {
       // A slower load for a name the host has since moved on from must not win.
       if (docName.value !== name) return;
       adopt(account);
-      const doctypes = new Set(account.append_actions.map((row) => row.append_to).filter(Boolean));
-      await Promise.all([...doctypes].map(loadOptions));
+      await loadRowOptions(account);
     } catch (e) {
       if (docName.value === name) error.value = e;
     } finally {
@@ -128,7 +134,9 @@ export function useAccount(options: UseAccountOptions = {}): AccountController {
       // The host may have moved on to another document while the save was in flight.
       if (docName.value !== name) return saved.name!;
       docName.value = saved.name!;
-      await reload();
+      // Adopted in place of a reload, so the form stays on screen and only Save shows the wait.
+      adopt(withoutNulls(saved));
+      await loadRowOptions(doc.value);
       if (subscribe && doc.value.business_id) await ensureWebhook();
       return docName.value;
     } catch (e) {
@@ -139,24 +147,27 @@ export function useAccount(options: UseAccountOptions = {}): AccountController {
     }
   }
 
-  /** Runs a webhook call for the current account; a call for an account since left is dropped. */
-  async function webhookCall(method: string): Promise<WebhookState | null> {
+  /**
+   * Runs a webhook call for the current account; a call for an account since left is dropped.
+   * `silent` is for a call the user did not start, which must not show as busy.
+   */
+  async function webhookCall(method: string, { silent = false } = {}): Promise<WebhookState | null> {
     const name = docName.value;
-    webhookBusy.value = true;
+    if (!silent) webhookBusy.value = true;
     try {
       const state = await call<WebhookState>(`${ACCOUNT_API}.${method}`, { account: name });
       if (docName.value !== name) return null;
       webhook.value = state;
       return state;
     } finally {
-      if (docName.value === name) webhookBusy.value = false;
+      if (!silent && docName.value === name) webhookBusy.value = false;
     }
   }
 
   /** The account is saved by now, so a failure is reported on `subscribedOnSave`, never thrown. */
   async function ensureWebhook() {
     try {
-      subscribedOnSave.value = await webhookCall("ensure_webhook_subscription");
+      subscribedOnSave.value = await webhookCall("ensure_webhook_subscription", { silent: true });
     } catch (e) {
       subscribedOnSave.value = {
         subscribed: false,
@@ -199,7 +210,8 @@ export function useAccount(options: UseAccountOptions = {}): AccountController {
     webhook,
     webhookBusy,
     subscribedOnSave,
-    checkWebhook: () => webhookCall("check_webhook_subscription").then(() => {}),
+    checkWebhook: (options?: { silent?: boolean }) =>
+      webhookCall("check_webhook_subscription", options).then(() => {}),
     unsubscribeWebhook: () => webhookCall("unsubscribe_webhook").then(() => {}),
   }) as AccountController;
 }

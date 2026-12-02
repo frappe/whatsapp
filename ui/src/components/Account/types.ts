@@ -80,7 +80,10 @@ export interface AccountController {
   isNew: boolean;
   /** the last load or save failure, cleared when the next one starts */
   error: unknown;
-  /** Inserts or saves the whole document, then reloads it. Resolves to the docname, or null on failure. */
+  /**
+   * Inserts or saves the whole document and adopts the server's answer in place, without
+   * `loading`. Resolves to the docname, or null on failure.
+   */
   save(): Promise<string | null>;
   reload(): Promise<void>;
   /** Blanks the row's four mapping slots and loads the options for the new doctype. */
@@ -95,11 +98,12 @@ export interface AccountController {
   managedDoctypes: string[];
   /** Meta's subscription state, null until checked; a save that changes the credentials fills it too. */
   webhook: WebhookState | null;
+  /** True only while a check or an unsubscribe the user started is running. */
   webhookBusy: boolean;
   /** What the last save did about the subscription, when it changed the credentials; null otherwise. */
   subscribedOnSave: WebhookState | null;
-  /** These two throw Meta's refusal for the caller to show. */
-  checkWebhook(): Promise<void>;
+  /** These two throw Meta's refusal for the caller to show. A `silent` check leaves `webhookBusy` alone. */
+  checkWebhook(options?: { silent?: boolean }): Promise<void>;
   unsubscribeWebhook(): Promise<void>;
 }
 
@@ -129,7 +133,7 @@ export interface WebhookState {
   error?: string;
 }
 
-export type AccountAction = "disable" | "enable" | "check" | "unsubscribe";
+export type AccountAction = "check" | "unsubscribe";
 
 export interface AccountListRow {
   name: string;
@@ -152,4 +156,5 @@ export interface AccountListApi {
   usage(name: string): Promise<Record<string, number>>;
   remove(name: string): Promise<void>;
   disable(name: string): Promise<void>;
+  enable(name: string): Promise<void>;
 }

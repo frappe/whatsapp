@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watch } from "vue";
 import { useElementSize } from "@vueuse/core";
-import { Badge, Button, Skeleton, TextInput, dayjsLocal, toast } from "frappe-ui";
+import { Badge, Button, Dropdown, Skeleton, TextInput, dialog, toast } from "frappe-ui";
 import { List, ListCell, ListHeader, ListHeaderCell, ListRow, ListRows } from "frappe-ui/list";
 import { Filter, serializeFilters } from "@framework/ui/components/Filter";
 import type { FilterCondition } from "@framework/ui/components/Filter";
 import { translate as __ } from "@framework/ui/utils/translate";
-import ConfirmDeleteButton from "../common/ConfirmDeleteButton.vue";
+import ListEmptyState from "../common/ListEmptyState.vue";
 import { serverErrorMessage } from "../../utils/serverError";
 import { TEMPLATE_LIST_LIMIT } from "./listApi";
 import { TEMPLATE_STATUS_THEME } from "./status";
@@ -42,10 +42,7 @@ watch(
 	}
 );
 
-const filtering = computed(() =>
-	Boolean(props.controller.search || props.controller.filters.length)
-);
-const firstLoad = computed(() => !props.controller.loaded && !props.controller.error);
+const state = computed(() => props.controller.state);
 const multipleAccounts = computed(() => props.controller.multipleAccounts);
 
 const columns = computed(() => {
@@ -57,9 +54,8 @@ const columns = computed(() => {
 				"7rem",
 				"5rem",
 				...(multipleAccounts.value ? ["minmax(0,1fr)"] : []),
-				"7rem",
 		  ];
-	return props.canWrite ? [...widths, "2.5rem"] : widths;
+	return props.canWrite ? [...widths, "1.75rem"] : widths;
 });
 
 function label(row: TemplateListRow) {
@@ -81,19 +77,35 @@ async function sync() {
 	}
 }
 
-async function remove(row: TemplateListRow) {
-	try {
-		await props.controller.remove(row.name);
-		toast.success(__("Template deleted"));
-	} catch (e) {
-		toast.error(serverErrorMessage(e));
-	}
+function rowActions(row: TemplateListRow) {
+	return [
+		{
+			label: __("Delete"),
+			icon: "lucide-trash-2",
+			theme: "red" as const,
+			onClick: () => askDelete(row),
+		},
+	];
+}
+
+function askDelete(row: TemplateListRow) {
+	dialog.danger({
+		title: __("Delete {0}?", [label(row)]),
+		message: __("This removes the template from this site. It can't be undone."),
+		confirmLabel: __("Delete"),
+		cancelLabel: __("Cancel"),
+		onConfirm: async ({ close }: { close: () => void }) => {
+			await props.controller.remove(row.name);
+			close();
+			toast.success(__("Template deleted"));
+		},
+	});
 }
 </script>
 
 <template>
 	<div ref="root" class="flex flex-col gap-6 text-ink-gray-8">
-		<div v-if="!controller.error || controller.loaded" class="flex items-center gap-2">
+		<div v-if="state !== 'error' && state !== 'empty'" class="flex items-center gap-2">
 			<TextInput
 				v-model="search"
 				class="min-w-0 flex-1"
@@ -116,56 +128,52 @@ async function remove(row: TemplateListRow) {
 			/>
 		</div>
 
-		<div
-			v-if="controller.error && !controller.loaded"
-			class="flex flex-col items-center gap-3 py-16 text-center"
-		>
+		<div v-if="state === 'error'" class="flex flex-col items-center gap-3 py-16 text-center">
 			<p class="text-p-base text-ink-gray-7">
 				{{ __("Couldn't load templates") }}: {{ serverErrorMessage(controller.error) }}
 			</p>
 			<Button :label="__('Retry')" @click="controller.load()" />
 		</div>
 
-		<div
-			v-else-if="controller.loaded && !controller.rows.length && filtering"
-			class="flex flex-col items-center gap-3 py-16 text-center"
+		<ListEmptyState
+			v-else-if="state === 'noMatches'"
+			icon="lucide-search-x"
+			:title="__('No templates match')"
+			:description="__('Try another search, or change the filters.')"
 		>
-			<p class="text-base-medium text-ink-gray-8">{{ __("No templates match") }}</p>
-			<Button :label="__('Clear filters')" @click="clearFilters" />
-		</div>
+			<Button variant="subtle" :label="__('Clear filters')" @click="clearFilters" />
+		</ListEmptyState>
 
-		<div
-			v-else-if="controller.loaded && !controller.rows.length"
-			class="flex flex-col items-center gap-3 py-16 text-center"
+		<!-- The host draws the screen's one solid New, so the buttons here are subtle. -->
+		<ListEmptyState
+			v-else-if="state === 'empty'"
+			icon="lucide-message-square-text"
+			:title="__('No WhatsApp templates yet')"
+			:description="__('Create one, or sync the templates already on your Meta account.')"
 		>
-			<div class="flex size-12 items-center justify-center rounded-full bg-surface-gray-2">
-				<span
-					class="lucide-message-square-text size-6 text-ink-gray-6"
-					aria-hidden="true"
+			<template v-if="canWrite" #default>
+				<Button
+					variant="subtle"
+					icon-left="lucide-plus"
+					:label="__('New')"
+					@click="emit('new')"
 				/>
-			</div>
-			<div class="flex flex-col gap-1">
-				<p class="text-base-medium text-ink-gray-8">
-					{{ __("No WhatsApp templates yet") }}
-				</p>
-				<p class="text-p-sm text-ink-gray-6">
-					{{ __("Create one, or sync the templates already on your Meta account.") }}
-				</p>
-			</div>
-			<Button
-				v-if="canWrite"
-				variant="solid"
-				icon-left="lucide-plus"
-				:label="__('New template')"
-				@click="emit('new')"
-			/>
-		</div>
+				<Button
+					variant="subtle"
+					icon-left="lucide-refresh-cw"
+					:label="__('Sync')"
+					:loading="controller.syncing"
+					@click="sync"
+				/>
+			</template>
+		</ListEmptyState>
 
+		<!-- `-mx-3` with `list-row-px-3`: the text stays flush with the search box and the hover surface reaches 12px past it. -->
 		<List
 			v-else
 			:columns="columns"
 			:row-height="44"
-			class="list-row-px-3 [&_[data-slot=list-divider]]:border-outline-elevation-2 [&_[data-slot=list-header-border]]:border-outline-elevation-2"
+			class="-mx-3 list-row-px-3 [&_[data-slot=list-divider]]:border-outline-elevation-2 [&_[data-slot=list-header-border]]:border-outline-elevation-2"
 		>
 			<ListHeader>
 				<ListHeaderCell>{{ __("Name") }}</ListHeaderCell>
@@ -174,12 +182,11 @@ async function remove(row: TemplateListRow) {
 					<ListHeaderCell>{{ __("Type") }}</ListHeaderCell>
 					<ListHeaderCell>{{ __("Language") }}</ListHeaderCell>
 					<ListHeaderCell v-if="multipleAccounts">{{ __("Account") }}</ListHeaderCell>
-					<ListHeaderCell>{{ __("Updated") }}</ListHeaderCell>
 				</template>
 				<ListHeaderCell v-if="canWrite" />
 			</ListHeader>
 			<ListRows
-				v-if="firstLoad"
+				v-if="state === 'loading'"
 				:items="Array.from({ length: SKELETON_ROWS }, (_, i) => ({ name: i }))"
 			>
 				<template #default="{ value }">
@@ -192,7 +199,6 @@ async function remove(row: TemplateListRow) {
 							<ListCell v-if="multipleAccounts"
 								><Skeleton class="h-4 w-24 rounded-4"
 							/></ListCell>
-							<ListCell><Skeleton class="h-4 w-16 rounded-4" /></ListCell>
 						</template>
 						<ListCell v-if="canWrite" />
 					</ListRow>
@@ -229,18 +235,16 @@ async function remove(row: TemplateListRow) {
 									item.whatsapp_account
 								}}</span>
 							</ListCell>
-							<ListCell>
-								<span class="text-base text-ink-gray-5">{{
-									dayjsLocal(item.modified).fromNow()
-								}}</span>
-							</ListCell>
 						</template>
 						<ListCell v-if="canWrite">
-							<ConfirmDeleteButton
-								:label="__('Delete template')"
-								:confirm-label="__('Click again to delete')"
-								@confirm="remove(item as TemplateListRow)"
-							/>
+							<Dropdown :options="rowActions(item as TemplateListRow)" align="end">
+								<Button
+									variant="ghost"
+									icon="lucide-more-horizontal"
+									:aria-label="__('Template actions')"
+									@click.stop
+								/>
+							</Dropdown>
 						</ListCell>
 					</ListRow>
 				</template>
@@ -252,9 +256,6 @@ async function remove(row: TemplateListRow) {
 					TEMPLATE_LIST_LIMIT,
 				])
 			}}
-		</p>
-		<p v-if="controller.syncedAt" class="text-sm text-ink-gray-5">
-			{{ __("Synced {0}", [dayjsLocal(controller.syncedAt).fromNow()]) }}
 		</p>
 	</div>
 </template>

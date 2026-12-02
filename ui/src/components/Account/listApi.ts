@@ -23,6 +23,10 @@ export const frappeAccountListApi: AccountListApi = {
     }),
   usage: (account) => call(`${ACCOUNT_API}.get_account_usage`, { account }),
   remove: (name) => call("frappe.client.delete", { doctype: "WA Account", name }),
-  disable: (name) =>
-    call("frappe.client.set_value", { doctype: "WA Account", name, fieldname: "disabled", value: 1 }),
+  disable: (name) => setDisabled(name, 1),
+  enable: (name) => setDisabled(name, 0),
 };
+
+function setDisabled(name: string, value: 0 | 1) {
+  return call("frappe.client.set_value", { doctype: "WA Account", name, fieldname: "disabled", value });
+}
