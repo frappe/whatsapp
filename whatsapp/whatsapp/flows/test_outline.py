@@ -65,7 +65,13 @@ class TestFlowOutline(UnitTestCase):
 		self.assertEqual(
 			outline["answers"],
 			[
-				{"key": "rating", "label": "Rate us", "component": "RadioButtonsGroup", "type": "string"},
+				{
+					"key": "rating",
+					"label": "Rate us",
+					"component": "RadioButtonsGroup",
+					"type": "string",
+					"options": {"1": "One", "2": "Two"},
+				},
 				{"key": "comment", "label": "Comments", "component": "TextArea", "type": "string"},
 			],
 		)
@@ -81,7 +87,13 @@ class TestFlowOutline(UnitTestCase):
 				{"key": "company", "label": "Company", "component": "TextInput", "type": "string"},
 				{"key": "budget", "label": "Budget", "component": "TextInput", "type": "number"},
 				{"key": "passcode", "label": "Passcode", "component": "TextInput", "type": "string"},
-				{"key": "reason", "label": "Why not?", "component": "Dropdown", "type": "string"},
+				{
+					"key": "reason",
+					"label": "Why not?",
+					"component": "Dropdown",
+					"type": "string",
+					"options": {"1": "One", "2": "Two"},
+				},
 				{"key": "summary", "label": "", "component": "", "type": "unknown"},
 			],
 		)
@@ -96,7 +108,13 @@ class TestFlowOutline(UnitTestCase):
 				{"key": "name", "label": "Full name", "component": "TextInput", "type": "string"},
 				{"key": "address.city", "label": "City", "component": "TextInput", "type": "string"},
 				{"key": "address.zip", "label": "ZIP", "component": "TextInput", "type": "number"},
-				{"key": "interests", "label": "Interests", "component": "CheckboxGroup", "type": "array"},
+				{
+					"key": "interests",
+					"label": "Interests",
+					"component": "CheckboxGroup",
+					"type": "array",
+					"options": {"1": "One", "2": "Two"},
+				},
 				{"key": "agree", "label": "I agree to the terms", "component": "OptIn", "type": "boolean"},
 				{"key": "photo", "label": "Your photo", "component": "PhotoPicker", "type": "media"},
 			],
@@ -150,6 +168,30 @@ class TestFlowOutline(UnitTestCase):
 			],
 		)
 		self.assertEqual(outline.sensitive, ["note"])
+
+	def test_choice_answers_keep_their_option_titles_by_id(self):
+		flow = {
+			"screens": [
+				screen(
+					"PICK",
+					[
+						{
+							"type": "RadioButtonsGroup",
+							"name": "priority",
+							"label": "Priority",
+							"data-source": [{"id": "option_1", "title": "Low"}, {"id": "option_2", "title": "High"}],
+						},
+						{"type": "Dropdown", "name": "app", "label": "App", "data-source": "${data.apps}"},
+						footer("Send", complete({"priority": "${form.priority}", "app": "${form.app}"})),
+					],
+				)
+			]
+		}
+
+		answers = {answer["key"]: answer for answer in FlowOutline.from_flow_json(flow).answers}
+
+		self.assertEqual(answers["priority"]["options"], {"option_1": "Low", "option_2": "High"})
+		self.assertNotIn("options", answers["app"])
 
 	def test_answer_types_follow_the_component(self):
 		cases = [
