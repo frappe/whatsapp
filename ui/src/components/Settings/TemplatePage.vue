@@ -86,7 +86,7 @@ function setOpenFlow(name: string) {
 
 defineExpose({
 	title,
-	dirty: computed(() => editable.value && (template.isDirty || template.isNew)),
+	dirty: computed(() => editable.value && template.isDirty),
 	saving: computed(() => template.saving),
 	save,
 	discard: () => template.reload(),

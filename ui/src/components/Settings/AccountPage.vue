@@ -48,7 +48,7 @@ function reportSubscription() {
 
 defineExpose({
 	title,
-	dirty: computed(() => editable.value && (account.isDirty || account.isNew)),
+	dirty: computed(() => editable.value && account.isDirty),
 	saving: computed(() => account.saving),
 	save,
 	discard: () => account.reload(),
