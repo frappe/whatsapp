@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { Combobox, Select } from "frappe-ui";
-import { Grid, type GridColumn } from "@framework/ui/components/Grid";
-import { Link } from "@framework/ui/components/Link";
+import { Grid, type GridColumn } from "@framework/ui";
+import { Link } from "@framework/ui";
 import { emptyAppendAction } from "./useAccount";
 import type { AppendAction, AppendActionsTableProps, MappingSlot } from "./types";
 

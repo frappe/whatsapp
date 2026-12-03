@@ -4,7 +4,7 @@
  */
 
 import type { MaybeRefOrGetter } from "vue";
-import type { FieldMeta } from "@framework/ui/components/FormLayout";
+import type { FieldMeta } from "@framework/ui/FormLayout";
 import type { WhatsAppFlowStatus, WhatsAppTemplateButton } from "../Messages/types";
 import type { FieldOption } from "../Account/types";
 import type { FlowButtonChrome } from "./flowChrome";

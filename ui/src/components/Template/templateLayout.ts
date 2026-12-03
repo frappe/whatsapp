@@ -1,4 +1,4 @@
-import type { FieldNode, FormLayoutSchema, Section } from "@framework/ui/components/FormLayout";
+import type { FieldNode, FormLayoutSchema, Section } from "@framework/ui/FormLayout";
 import FlowButtonEditor from "./FlowButtonEditor.vue";
 import FlowIconField from "./FlowIconField.vue";
 import TemplateBodyEditor from "./TemplateBodyEditor.vue";

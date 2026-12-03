@@ -1,4 +1,4 @@
-import type { FormLayoutSchema } from "@framework/ui/components/FormLayout";
+import type { FormLayoutSchema } from "@framework/ui/FormLayout";
 import type { AccountController } from "./types";
 
 export function accountLayout(controller: AccountController): FormLayoutSchema {

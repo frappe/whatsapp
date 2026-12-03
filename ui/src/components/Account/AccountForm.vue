@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, provide } from "vue";
 import { ErrorMessage } from "frappe-ui";
-import { CommitKey, FormLayout, NO_COMMIT } from "@framework/ui/components/FormLayout";
+import { CommitKey, FormLayout, NO_COMMIT } from "@framework/ui/FormLayout";
 import AppendActionsTable from "./AppendActionsTable.vue";
 import { accountLayout } from "./accountLayout";
 import { serverErrorMessage } from "../../utils/serverError";
