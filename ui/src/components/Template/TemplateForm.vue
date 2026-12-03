@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, provide } from "vue";
 import { ErrorMessage } from "frappe-ui";
-import { CommitKey, FormLayout, NO_COMMIT } from "@framework/ui/components/FormLayout";
+import { CommitKey, FormLayout, NO_COMMIT } from "@framework/ui/FormLayout";
 import { templateLayout } from "./templateLayout";
 import { serverErrorMessage } from "../../utils/serverError";
 import type { TemplateFormProps } from "./types";

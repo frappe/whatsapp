@@ -3,7 +3,7 @@ import { computed } from "vue";
 import { Badge, Button, Select, TextInput, Tooltip } from "frappe-ui";
 import ConditionEditor from "./ConditionEditor.vue";
 import ConfirmDeleteButton from "../common/ConfirmDeleteButton.vue";
-import { Link } from "@framework/ui/components/Link";
+import { Link } from "@framework/ui";
 import ResponseMappings from "./ResponseMappings.vue";
 import { actionSummary, isStaleSource, RESPONSE_ACTION_KINDS } from "./flowButton";
 import { format } from "./flowChrome";
@@ -80,7 +80,9 @@ function setCondition(condition: string) {
 					aria-hidden="true"
 				/>
 				<span class="min-w-0 truncate">{{ summary.title }}</span>
-				<span v-if="summary.fields" class="shrink-0 text-ink-gray-5">{{ summary.fields }}</span>
+				<span v-if="summary.fields" class="shrink-0 text-ink-gray-5">{{
+					summary.fields
+				}}</span>
 				<Badge
 					v-if="condition"
 					class="min-w-0 max-w-72"

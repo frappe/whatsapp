@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { Select } from "frappe-ui";
-import type { FieldMeta } from "@framework/ui/components/FormLayout";
+import type { FieldMeta } from "@framework/ui/FormLayout";
 import { FLOW_ICONS } from "../Messages/flowIcons";
 import type { FlowButtonChrome } from "./flowChrome";
 
