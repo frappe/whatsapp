@@ -25,8 +25,10 @@ export const FLOW_BUILDER_CHROME = {
   emptyDescription: "Create a Flow to ask customers questions inside WhatsApp.",
   listError: "Couldn't load Flows",
   retry: "Retry",
-  deleteFlow: "Delete Flow",
-  confirmDelete: "Click again to delete",
+  flowActions: "Flow actions",
+  openFlow: "Edit",
+  deleteFlowTitle: "Delete {0}?",
+  deleteFlowMessage: "This removes the Flow from Meta and from this site. It can't be undone.",
 
   newFlowTitle: "New flow",
   nameLabel: "Name",
