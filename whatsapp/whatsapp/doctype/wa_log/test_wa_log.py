@@ -46,7 +46,11 @@ class IntegrationTestWALog(IntegrationTestCase):
 		_ensure_language("en_US")
 		uid = frappe.generate_hash(length=6)
 		account = frappe.get_doc(
-			doctype="WA Account", account_name=f"_Test Log Acc {uid}", phone_id=uid, access_token="test"
+			doctype="WA Account",
+			app="whatsapp",
+			account_name=f"_Test Log Acc {uid}",
+			phone_id=uid,
+			access_token="test",
 		).insert()
 		template = frappe.get_doc(
 			doctype="WA Template",

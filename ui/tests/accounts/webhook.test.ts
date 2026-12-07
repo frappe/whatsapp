@@ -14,7 +14,7 @@ function account(overrides: Partial<WhatsAppAccount> = {}): WhatsAppAccount {
     status: "Active",
     disabled: 0,
     auto_read_receipts: 0,
-    append_actions: [],
+    app: "whatsapp",
     ...overrides,
   };
 }

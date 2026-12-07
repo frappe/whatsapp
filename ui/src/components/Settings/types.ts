@@ -6,7 +6,6 @@ export interface WhatsAppSettingsDoc {
   whatsapp_api_version?: string;
   webhook_verify_token?: string;
   webhook_secret?: string;
-  default_account?: string;
   modified?: string;
   [key: string]: unknown;
 }

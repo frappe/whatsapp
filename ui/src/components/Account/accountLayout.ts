@@ -1,7 +1,10 @@
-import type { FormLayoutSchema } from "@framework/ui/components/FormLayout";
+import type { FormLayoutSchema } from "@framework/ui/FormLayout";
 import type { AccountController } from "./types";
 
-export function accountLayout(controller: AccountController): FormLayoutSchema {
+export function accountLayout(
+  controller: AccountController,
+  { showApp = true }: { showApp?: boolean } = {}
+): FormLayoutSchema {
   return [
     {
       sections: [
@@ -16,6 +19,17 @@ export function accountLayout(controller: AccountController): FormLayoutSchema {
                   fieldtype: "Data",
                   label: "Account name",
                   placeholder: "Enter Account name",
+                },
+                {
+                  fieldname: "app",
+                  fieldtype: "Data",
+                  // "App" alone would read as Meta's App ID beside it.
+                  label: "Used by",
+                  placeholder: "crm",
+                  description: "The app whose records this number serves. It can't be changed later.",
+                  reqd: true,
+                  hidden: !showApp,
+                  readOnly: !controller.isNew,
                 },
                 { fieldname: "app_id", fieldtype: "Data", label: "App ID", placeholder: "Enter App ID" },
               ],

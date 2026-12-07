@@ -9,6 +9,11 @@ from whatsapp.whatsapp.flows.template_validation import MESSAGE_SOURCES
 
 
 @frappe.whitelist()
+def get_flow_business_ids() -> list[str]:
+	return frappe.get_list("WA Flow", pluck="business_id", distinct=True)
+
+
+@frappe.whitelist()
 def get_flow_list(account: str | None = None) -> list[dict]:
 	"""The Flows list, newest change first; with `account`, only the Flows of its business.
 

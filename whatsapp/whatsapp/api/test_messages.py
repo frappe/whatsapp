@@ -20,6 +20,7 @@ from whatsapp.whatsapp.api.messages import (
 	_resolve_attachment,
 	_validate_template_for_reference,
 	_validate_template_is_approved,
+	get_conversation,
 	get_messages,
 	react_to_message,
 	send_flow,
@@ -34,8 +35,9 @@ from whatsapp.whatsapp.api.utils import (
 	mime_type_for_content_type,
 	parse_template_parameters,
 )
-from whatsapp.whatsapp.doctype.wa_profile.wa_profile import get_or_create_profile
+from whatsapp.whatsapp.doctype.wa_profile.wa_profile import get_or_create_profile, link_profile
 from whatsapp.whatsapp.doctype.wa_template.wa_template import (
+	_ensure_language,
 	create_template_and_push,
 	get_active_accounts,
 	get_sendable_templates,
@@ -346,16 +348,19 @@ class TestGetMessagesReferenceGuard(WithoutHostAccessGuards, UnitTestCase):
 			patch("frappe.get_all", return_value=[]) as get_all,
 		):
 			get_messages('[["ToDo", "TODO-0001"], ["ToDo", "TODO-0001"]]')
-		self.assertEqual(get_all.call_count, 1)
+		message_reads = [call for call in get_all.call_args_list if call.args[0] == "WA Message"]
+		self.assertEqual(len(message_reads), 1)
 
 
 class TestGetMessages(WithoutHostAccessGuards, UnitTestCase):
 	"""Shape of the wire model returned to a conversation view."""
 
-	def _run(self, rows, references=None, templates=None, files=None):
+	def _run(self, rows, references=None, templates=None, files=None, links=None):
+		"""`links` holds (profile, link_doctype, link_name) rows of WA Profile's links table."""
 		references = references if references is not None else [["ToDo", "TODO-0001"]]
 		templates = templates or {}
 		files = files or []
+		links = links or []
 
 		def _exists(doctype, name=None, *args, **kwargs):
 			if doctype == "WA Template":
@@ -366,6 +371,14 @@ class TestGetMessages(WithoutHostAccessGuards, UnitTestCase):
 			if doctype == "File":
 				return [frappe._dict(f) for f in files]
 			filters = kwargs.get("filters") or {}
+			if doctype == "Dynamic Link":
+				return [
+					profile
+					for profile, link_doctype, link_name in links
+					if (link_doctype, link_name) == (filters["link_doctype"], filters["link_name"])
+				]
+			if "to" in filters:
+				return [frappe._dict(row) for row in rows if row["to"] in filters["to"][1]]
 			return [
 				frappe._dict(row)
 				for row in rows
@@ -407,6 +420,48 @@ class TestGetMessages(WithoutHostAccessGuards, UnitTestCase):
 		]
 		messages = self._run(rows, references=[["ToDo", "TODO-0001"]])
 		self.assertEqual([m["name"] for m in messages], ["m1"])
+
+	# --- linked conversations --------------------------------------------------------
+
+	def test_messages_of_a_linked_conversation_are_returned_without_a_reference(self):
+		rows = [
+			_message_row("m1", to="Priya India", reference_doctype=None, reference_docname=None),
+			_message_row("m2", to="Priya US", reference_doctype=None, reference_docname=None),
+		]
+		messages = self._run(rows, links=[("Priya India", "ToDo", "TODO-0001")])
+		self.assertEqual([m["name"] for m in messages], ["m1"])
+
+	def test_messages_filed_by_reference_still_come_back_beside_linked_ones(self):
+		rows = [
+			_message_row("m1", to="Priya India", reference_doctype=None, reference_docname=None),
+			_message_row("m2", to="Priya US"),
+		]
+		messages = self._run(rows, links=[("Priya India", "ToDo", "TODO-0001")])
+		self.assertEqual(sorted(m["name"] for m in messages), ["m1", "m2"])
+
+	def test_a_message_both_referenced_and_linked_appears_once(self):
+		rows = [_message_row("m1", to="Priya India")]
+		messages = self._run(rows, links=[("Priya India", "ToDo", "TODO-0001")])
+		self.assertEqual([m["name"] for m in messages], ["m1"])
+
+	def test_a_record_with_no_links_and_no_references_returns_nothing(self):
+		rows = [_message_row("m1", to="Priya India", reference_docname="TODO-0002")]
+		messages = self._run(rows, links=[("Priya India", "ToDo", "TODO-0002")])
+		self.assertEqual(messages, [])
+
+	def test_linked_messages_merge_in_time_order(self):
+		rows = [
+			_message_row("m2", to="Priya US", creation="2026-01-02 00:00:00"),
+			_message_row(
+				"m1",
+				to="Priya India",
+				reference_doctype=None,
+				reference_docname=None,
+				creation="2026-01-01 00:00:00",
+			),
+		]
+		messages = self._run(rows, links=[("Priya India", "ToDo", "TODO-0001")])
+		self.assertEqual([m["name"] for m in messages], ["m1", "m2"])
 
 	# --- reaction folding ------------------------------------------------------------
 
@@ -609,7 +664,8 @@ class TestGetMessages(WithoutHostAccessGuards, UnitTestCase):
 		captured = []
 
 		def _get_all(doctype, **kwargs):
-			captured.append(kwargs.get("order_by"))
+			if doctype == "WA Message":
+				captured.append(kwargs.get("order_by"))
 			return []
 
 		def _get_doc(doctype, name=None, *args, **kwargs):
@@ -978,6 +1034,8 @@ class TestGetMessages(WithoutHostAccessGuards, UnitTestCase):
 		def _get_all(doctype, **kwargs):
 			if doctype == "File":
 				raise AssertionError("File must not be queried when nothing has media_url")
+			if doctype == "Dynamic Link":
+				return []
 			return [frappe._dict(_message_row("m1"))]
 
 		def _get_doc(doctype, name=None, *args, **kwargs):
@@ -1234,9 +1292,8 @@ class IntegrationTestSendMessage(WithoutHostAccessGuards, IntegrationTestCase):
 		super().setUp()
 		frappe.set_user("Administrator")
 		self.account = self._make_account()
-		settings = frappe.get_single("WA Settings")
-		settings.default_account = self.account
-		settings.save(ignore_permissions=True)
+		# the only enabled account serves the sends; rows from earlier tests stay until the class ends
+		frappe.db.set_value("WA Account", {"name": ("!=", self.account)}, "disabled", 1)
 		self.todo = frappe.get_doc(doctype="ToDo", description="_Test WhatsApp reference").insert()
 		self.phone = f"+1{secrets.randbelow(10**10):010d}"
 
@@ -1245,6 +1302,7 @@ class IntegrationTestSendMessage(WithoutHostAccessGuards, IntegrationTestCase):
 		return (
 			frappe.get_doc(
 				doctype="WA Account",
+				app="whatsapp",
 				account_name=f"_Test Msg Acc {uid}",
 				status="Active",
 				phone_id=f"phone_{uid}",
@@ -1537,6 +1595,311 @@ class IntegrationTestSendMessage(WithoutHostAccessGuards, IntegrationTestCase):
 		self.assertEqual(failed["error_message"], "(#131030) Recipient phone number not in allowed list")
 
 
+class IntegrationTestGetMessagesThroughLinks(WithoutHostAccessGuards, IntegrationTestCase):
+	def setUp(self):
+		super().setUp()
+		frappe.set_user("Administrator")
+		uid = frappe.generate_hash(length=6)
+		self.account = (
+			frappe.get_doc(
+				doctype="WA Account",
+				app="whatsapp",
+				account_name=f"_Test Links Acc {uid}",
+				phone_id=f"phone_{uid}",
+				access_token="test_token",
+			)
+			.insert()
+			.name
+		)
+		self.todo = frappe.get_doc(doctype="ToDo", description="_Test WhatsApp links").insert().name
+
+	def _incoming(self, phone: str) -> str:
+		profile = get_or_create_profile(phone, self.account, phone, phone)
+		frappe.get_doc(
+			doctype="WA Message",
+			direction="Incoming",
+			whatsapp_account=self.account,
+			to=profile,
+			message=f"from {phone}",
+		).insert()
+		return profile
+
+	def test_a_linked_conversation_shows_on_the_record_without_a_reference(self):
+		linked = self._incoming(f"+1{secrets.randbelow(10**10):010d}")
+		self._incoming(f"+1{secrets.randbelow(10**10):010d}")
+		link_profile(linked, "ToDo", self.todo)
+
+		messages = get_messages(json.dumps([["ToDo", self.todo]]))
+
+		self.assertEqual([m["to"] for m in messages], [linked])
+		self.assertIsNone(messages[0]["reference_docname"])
+
+
+@patch("whatsapp.whatsapp.api.messages._submit")
+class IntegrationTestSendRules(WithoutHostAccessGuards, IntegrationTestCase):
+	"""Which conversation a send from a record goes to. ToDo is a frappe doctype: with no
+	frappe-owned account, the whatsapp app's own accounts serve it."""
+
+	def setUp(self):
+		super().setUp()
+		frappe.set_user("Administrator")
+		# rows from earlier tests stay until the class ends, so each test starts with none enabled
+		frappe.db.set_value("WA Account", {"disabled": 0}, "disabled", 1)
+		self.todo = frappe.get_doc(doctype="ToDo", description="_Test WhatsApp send rules").insert().name
+		self.phone = _random_phone()
+
+	def _account(self, app: str = "whatsapp", disabled: int = 0, is_default: int = 0) -> str:
+		uid = frappe.generate_hash(length=6)
+		name = (
+			frappe.get_doc(
+				doctype="WA Account",
+				app=app,
+				account_name=f"_Test Rules Acc {uid}",
+				phone_id=f"phone_{uid}",
+				access_token="test_token",
+				disabled=disabled,
+				is_default=is_default,
+			)
+			.insert()
+			.name
+		)
+		if app != "whatsapp":
+			# while it exists, its app owns ToDo and later tests in the class would lose the fallback
+			self.addCleanup(frappe.delete_doc, "WA Account", name, force=True)
+		return name
+
+	def _linked_profile(self, account: str, phone: str | None = None) -> str:
+		profile = get_or_create_profile(phone or self.phone, account)
+		link_profile(profile, "ToDo", self.todo)
+		return profile
+
+	def _send(self, **kwargs) -> frappe._dict:
+		kwargs.setdefault("to", self.phone)
+		name = send_message(message="hello", reference_doctype="ToDo", reference_docname=self.todo, **kwargs)
+		return frappe.get_doc("WA Message", name)
+
+	def _linked_to_todo(self, profile: str) -> bool:
+		return frappe.db.exists(
+			"Dynamic Link",
+			{"parenttype": "WA Profile", "parent": profile, "link_doctype": "ToDo", "link_name": self.todo},
+		)
+
+	def test_a_reply_uses_the_target_messages_conversation(self, _submit):
+		first, second = self._account(), self._account()
+		target_profile = self._linked_profile(first)
+		target = frappe.get_doc(
+			doctype="WA Message",
+			direction="Outgoing",
+			to=target_profile,
+			message="target",
+			message_id="wamid.rules_target",
+		).insert()
+
+		message = self._send(to=_random_phone(), account=second, reply_to=target.name)
+
+		self.assertEqual(message.to, target_profile)
+
+	def test_a_profile_name_is_used_as_is(self, _submit):
+		self._account()
+		other = get_or_create_profile(self.phone, self._account())
+
+		self.assertEqual(self._send(to=other).to, other)
+
+	def test_a_linked_conversation_with_the_number_is_used(self, _submit):
+		first, _second = self._account(), self._account()
+		profile = self._linked_profile(first)
+
+		self.assertEqual(self._send().to, profile)
+
+	def test_the_linked_conversation_with_the_latest_message_wins(self, _submit):
+		first, second = self._account(), self._account()
+		older = self._linked_profile(first)
+		newer = self._linked_profile(second)
+		for account, profile in ((first, older), (second, newer)):
+			frappe.get_doc(
+				doctype="WA Message", direction="Incoming", whatsapp_account=account, to=profile, message="hi"
+			).insert()
+		frappe.db.set_value(
+			"WA Message", {"to": older}, "creation", "2026-01-01 00:00:00", update_modified=False
+		)
+
+		self.assertEqual(self._send().to, newer)
+
+	def test_a_linked_conversation_with_another_number_is_not_used(self, _submit):
+		account = self._account()
+		self._account()
+		self._linked_profile(account, phone=_random_phone())
+
+		message = self._send(account=account)
+
+		self.assertEqual(frappe.db.get_value("WA Profile", message.to, "phone_number"), self.phone)
+		self.assertTrue(self._linked_to_todo(message.to))
+
+	def test_a_linked_conversation_on_a_disabled_account_is_skipped(self, _submit):
+		self._linked_profile(self._account(disabled=1))
+		enabled = self._account()
+
+		self.assertEqual(self._send().whatsapp_account, enabled)
+
+	def test_a_given_account_creates_and_links_the_conversation(self, _submit):
+		self._account()
+		chosen = self._account()
+
+		message = self._send(account=chosen)
+
+		self.assertEqual(message.whatsapp_account, chosen)
+		self.assertTrue(self._linked_to_todo(message.to))
+
+	def _conversation_on_another_record(self, account: str) -> tuple[str, str]:
+		other = frappe.get_doc(doctype="ToDo", description="_Test WhatsApp other record").insert().name
+		profile = get_or_create_profile(self.phone, account)
+		link_profile(profile, "ToDo", other)
+		frappe.share.add("ToDo", self.todo, "test1@example.com", read=1)
+		return profile, other
+
+	def test_a_user_cannot_join_a_conversation_only_on_records_they_cannot_read(self, _submit):
+		profile, _other = self._conversation_on_another_record(self._account())
+
+		with self.set_user("test1@example.com"), self.assertRaises(frappe.PermissionError):
+			self._send()
+
+		self.assertFalse(self._linked_to_todo(profile))
+
+	def test_a_user_who_can_read_a_linked_record_joins_the_conversation(self, _submit):
+		profile, other = self._conversation_on_another_record(self._account())
+		frappe.share.add("ToDo", other, "test1@example.com", read=1)
+
+		with self.set_user("test1@example.com"):
+			message = self._send()
+
+		self.assertEqual(message.to, profile)
+		self.assertTrue(self._linked_to_todo(profile))
+
+	def test_a_link_to_a_deleted_record_does_not_hold_the_conversation(self, _submit):
+		profile, other = self._conversation_on_another_record(self._account())
+		frappe.db.delete("ToDo", other)
+
+		with self.set_user("test1@example.com"):
+			self.assertEqual(self._send().to, profile)
+
+	def test_the_only_account_serving_the_record_is_used(self, _submit):
+		only = self._account()
+
+		message = self._send()
+
+		self.assertEqual(message.whatsapp_account, only)
+		self.assertTrue(self._linked_to_todo(message.to))
+
+	def test_the_apps_default_account_is_used(self, _submit):
+		self._account()
+		default = self._account(is_default=1)
+
+		message = self._send()
+
+		self.assertEqual(message.whatsapp_account, default)
+		self.assertTrue(self._linked_to_todo(message.to))
+
+	def test_a_given_account_wins_over_the_default(self, _submit):
+		chosen = self._account()
+		self._account(is_default=1)
+
+		self.assertEqual(self._send(account=chosen).whatsapp_account, chosen)
+
+	def test_without_a_conversation_or_a_single_account_the_send_is_refused(self, _submit):
+		self._account()
+		self._account()
+
+		with self.assertRaisesRegex(frappe.ValidationError, "Choose the WhatsApp number to send from"):
+			self._send()
+
+	def test_an_account_of_another_app_is_refused(self, _submit):
+		self._account(app="frappe")
+		whatsapp_owned = self._account()
+
+		with self.assertRaisesRegex(frappe.ValidationError, "belongs to another app"):
+			self._send(account=whatsapp_owned)
+
+	def test_a_profile_of_another_apps_account_is_refused(self, _submit):
+		self._account(app="frappe")
+		profile = get_or_create_profile(self.phone, self._account())
+
+		with self.assertRaisesRegex(frappe.ValidationError, "belongs to another app"):
+			self._send(to=profile)
+
+	def test_a_disabled_account_is_refused(self, _submit):
+		disabled = self._account(disabled=1)
+
+		with self.assertRaisesRegex(frappe.ValidationError, "disabled"):
+			self._send(account=disabled)
+
+	def test_without_a_reference_any_apps_enabled_account_serves(self, _submit):
+		only = self._account(app="frappe")
+
+		name = send_message(to=self.phone, message="hello")
+
+		self.assertEqual(frappe.db.get_value("WA Message", name, "whatsapp_account"), only)
+
+	def test_a_template_of_another_account_is_refused(self, _submit):
+		first, second = self._account(), self._account()
+		self._linked_profile(second)
+		_ensure_language("en_US")
+		uid = frappe.generate_hash(length=6)
+		template = frappe.get_doc(
+			doctype="WA Template",
+			template_label=f"_test_rules_{uid}",
+			template_name=f"_test_rules_{uid}",
+			template_type="Utility",
+			language="en_US",
+			message="Hello",
+			whatsapp_account=first,
+			whatsapp_template_id=uid,
+			status="Approved",
+		).insert()
+
+		with self.assertRaisesRegex(frappe.ValidationError, "belongs to another WhatsApp account"):
+			send_template(template.name, self.phone, "ToDo", self.todo)
+
+	def test_get_conversation_is_decided_by_a_linked_conversation(self, _submit):
+		first, _second = self._account(), self._account()
+		self._linked_profile(first)
+
+		self.assertEqual(get_conversation("ToDo", self.todo, self.phone), {"account": first})
+
+	def test_get_conversation_is_decided_by_the_only_account(self, _submit):
+		only = self._account()
+
+		self.assertEqual(get_conversation("ToDo", self.todo, self.phone), {"account": only})
+
+	def test_get_conversation_lists_the_accounts_to_choose_from(self, _submit):
+		first, second = self._account(), self._account()
+		self._account(disabled=1)
+		frappe.db.set_value("WA Account", first, "display_phone_number", "+91 80 4567 1200")
+
+		conversation = get_conversation("ToDo", self.todo, self.phone)
+
+		self.assertIsNone(conversation["account"])
+		self.assertIsNone(conversation["default"])
+		self.assertTrue(conversation["can_set_default"])
+		self.assertEqual({a["name"] for a in conversation["accounts"]}, {first, second})
+		row = next(a for a in conversation["accounts"] if a["name"] == first)
+		self.assertEqual(row["display_phone_number"], "+91 80 4567 1200")
+		self.assertEqual(set(row), {"name", "account_name", "display_phone_number", "profile_photo"})
+
+	def test_get_conversation_offers_the_default_and_the_others(self, _submit):
+		first = self._account()
+		default = self._account(is_default=1)
+
+		conversation = get_conversation("ToDo", self.todo, self.phone)
+
+		self.assertIsNone(conversation["account"])
+		self.assertEqual(conversation["default"], default)
+		self.assertEqual({a["name"] for a in conversation["accounts"]}, {first, default})
+
+
+def _random_phone() -> str:
+	return f"+1{secrets.randbelow(10**10):010d}"
+
+
 class IntegrationTestPermissionGates(WithoutHostAccessGuards, IntegrationTestCase):
 	"""A logged-in user with no role must not read logs, send, or reach the account endpoints."""
 
@@ -1556,12 +1919,15 @@ class IntegrationTestPermissionGates(WithoutHostAccessGuards, IntegrationTestCas
 					endpoint(*args)
 
 	def test_a_readable_reference_authorises_the_send_without_message_create(self):
-		"""Past the gate the send fails on recipient resolution, not on permission."""
+		"""Past the gate the send fails on choosing the conversation, not on permission."""
 		todo = frappe.get_doc(doctype="ToDo", description="_Test WhatsApp reference").insert()
 		frappe.share.add("ToDo", todo.name, "test1@example.com", read=1)
 		with (
 			self.set_user("test1@example.com"),
-			patch("whatsapp.whatsapp.api.messages._resolve_to_profile", return_value=None),
+			patch(
+				"whatsapp.whatsapp.api.messages._resolve_conversation",
+				side_effect=frappe.ValidationError("past the gate"),
+			),
 		):
-			with self.assertRaisesRegex(frappe.ValidationError, "Could not resolve recipient"):
+			with self.assertRaisesRegex(frappe.ValidationError, "past the gate"):
 				send_message("15550001111", "hello", reference_doctype="ToDo", reference_docname=todo.name)

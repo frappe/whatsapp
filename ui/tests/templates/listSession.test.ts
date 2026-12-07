@@ -38,6 +38,25 @@ describe("TemplateListSession", () => {
     expect(list.loaded).toBe(true);
   });
 
+  it("lists and syncs only the accounts it is scoped to", async () => {
+    const api = fakeApi({ accounts: vi.fn(async () => [{ name: "Main" }, { name: "Support" }]) });
+    const list = new TemplateListSession(api);
+    list.accounts = ["Main"];
+
+    await list.setFilters([["status", "=", "Approved"]]);
+    await list.sync();
+
+    expect(api.list).toHaveBeenLastCalledWith(
+      [
+        ["status", "=", "Approved"],
+        ["whatsapp_account", "in", ["Main"]],
+      ],
+      ""
+    );
+    expect(api.sync).toHaveBeenCalledTimes(1);
+    expect(api.sync).toHaveBeenCalledWith("Main");
+  });
+
   it("searches on the server, with the filters", async () => {
     const api = fakeApi();
     const list = new TemplateListSession(api);

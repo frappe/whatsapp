@@ -13,9 +13,10 @@ def make_account() -> str:
 	uid = frappe.generate_hash(length=6)
 	doc = frappe.get_doc(
 		doctype="WA Account",
+		app="whatsapp",
 		account_name=f"_Test Account {uid}",
 		status="Active",
-		phone_id="1234567890",
+		phone_id=f"phone_{uid}",
 		business_id="test_business",
 		app_id="test_app",
 		access_token="test_token",
@@ -243,7 +244,7 @@ class IntegrationTestWAProfileStatus(IntegrationTestCase):
 
 		request.assert_called_once_with(
 			"POST",
-			"1234567890/block_users",
+			f"{frappe.db.get_value('WA Account', self.account, 'phone_id')}/block_users",
 			json={"messaging_product": "whatsapp", "block_users": [{"user": "14155552671"}]},
 		)
 
@@ -256,7 +257,7 @@ class IntegrationTestWAProfileStatus(IntegrationTestCase):
 
 		request.assert_called_once_with(
 			"DELETE",
-			"1234567890/block_users",
+			f"{frappe.db.get_value('WA Account', self.account, 'phone_id')}/block_users",
 			json={"messaging_product": "whatsapp", "block_users": [{"user": "14155552671"}]},
 		)
 

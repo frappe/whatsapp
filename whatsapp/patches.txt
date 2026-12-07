@@ -3,6 +3,7 @@
 # Read docs to understand patches: https://docs.frappe.io/framework/user/en/database-migrations
 whatsapp.patches.v1_0.rename_whatsapp_to_whatsappcased
 whatsapp.patches.v1_0.rename_doctypes_to_wa_prefix
+whatsapp.patches.v1_0.dedupe_account_phone_ids
 
 [post_model_sync]
 # Patches added in this section will be executed after doctypes are migrated
@@ -10,7 +11,6 @@ whatsapp.patches.v1_0.encrypt_account_access_token
 whatsapp.patches.v1_0.move_passwords_to_wa_doctypes
 whatsapp.patches.v1_0.capitalize_template_status
 whatsapp.patches.v1_0.titlecase_template_enums
-whatsapp.patches.v1_0.set_default_account_when_only_one
 whatsapp.patches.v1_0.fix_invalid_language_codes
 whatsapp.patches.v1_0.normalize_profile_phone_numbers
 whatsapp.patches.v1_0.rename_profiles_to_hash_names
@@ -20,3 +20,6 @@ whatsapp.patches.v1_0.replace_archived_profile_status
 whatsapp.patches.v1_0.inactive_to_disabled
 whatsapp.patches.v1_0.add_option_titles_to_flow_outlines
 whatsapp.patches.v1_0.move_api_version_to_v26
+whatsapp.patches.v1_0.set_account_app
+whatsapp.patches.v1_0.move_append_action_to_account
+whatsapp.patches.v1_0.link_profiles_to_references

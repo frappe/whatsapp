@@ -14,6 +14,7 @@ class IntegrationTestClearChatMediaHeaderHandles(IntegrationTestCase):
 		self.account = (
 			frappe.get_doc(
 				doctype="WA Account",
+				app="whatsapp",
 				account_name=f"_Test Patch Account {uid}",
 				status="Active",
 				phone_id=f"phone_{uid}",

@@ -8,16 +8,21 @@ import requests
 from frappe.tests import IntegrationTestCase
 
 from whatsapp.whatsapp.doctype.wa_account.wa_account import (
+	WAAccount,
 	check_webhook_subscription,
 	ensure_webhook_subscription,
 	get_account_usage,
 	get_append_field_options,
+	get_managed_append_doctypes,
 	get_settings_permissions,
+	refresh_all_profiles,
+	set_default_account,
 	subscribe_webhook,
 	unsubscribe_webhook,
 )
 
 CLIENT = "whatsapp.whatsapp.doctype.wa_account.wa_account._get_whatsapp_client"
+PHOTO_DOWNLOAD = "whatsapp.whatsapp.doctype.wa_account.wa_account.requests.get"
 SUBSCRIBED = {"data": [{"whatsapp_business_api_data": {"id": "app_1", "name": "My App"}}]}
 UNSUBSCRIBED = {"data": []}
 
@@ -34,64 +39,29 @@ class IntegrationTestWAAccount(IntegrationTestCase):
 	Use this class for testing interactions between multiple components.
 	"""
 
-	def setUp(self):
-		# after_insert only claims an empty default, so start from one.
-		frappe.db.set_single_value("WA Settings", "default_account", "")
-
-	def _account(self, suffix):
+	def _account(self, suffix, **fields):
 		# IntegrationTestCase rolls back once per class, not per test, so accounts
 		# outlive the test that made them. Namespace them to avoid collisions.
 		return frappe.get_doc(
-			doctype="WA Account",
-			account_name=f"_Test {self._testMethodName} {suffix}",
-			status="Active",
-			phone_id=f"1555000{suffix}",
-			access_token="test_token",
+			{
+				"doctype": "WA Account",
+				"account_name": f"_Test {self._testMethodName} {suffix}",
+				"app": "whatsapp",
+				"status": "Active",
+				"phone_id": f"1555{frappe.generate_hash(length=10)}",
+				"access_token": "test_token",
+				**fields,
+			}
 		).insert()
 
-	def _default(self):
-		return frappe.db.get_single_value("WA Settings", "default_account")
-
-	def test_first_account_becomes_the_default(self):
-		account = self._account("A")
-
-		self.assertEqual(self._default(), account.name)
-
-	def test_second_account_leaves_the_default_alone(self):
-		first = self._account("A")
-		self._account("B")
-
-		self.assertEqual(self._default(), first.name)
-
-	def test_deleting_the_default_is_refused_while_others_remain(self):
-		first = self._account("A")
-		self._account("B")
-
-		with self.assertRaises(frappe.ValidationError):
-			first.delete()
-
-		self.assertEqual(self._default(), first.name)
-		self.assertTrue(frappe.db.exists("WA Account", first.name))
-
-	def test_deleting_a_non_default_leaves_the_default_intact(self):
+	def test_any_account_can_be_deleted(self):
 		first = self._account("A")
 		second = self._account("B")
 
+		first.delete()
 		second.delete()
 
-		self.assertEqual(self._default(), first.name)
-		self.assertTrue(frappe.db.exists("WA Account", first.name))
-
-	def test_deleting_the_last_account_clears_the_default(self):
-		# The only test that needs an empty table: on_trash distinguishes "last
-		# account" from "one of several". Rolled back with the rest of the class.
-		frappe.db.delete("WA Account")
-		account = self._account("A")
-
-		account.delete()
-
-		self.assertFalse(self._default())
-		self.assertFalse(frappe.db.exists("WA Account", account.name))
+		self.assertFalse(frappe.db.exists("WA Account", {"name": ("in", [first.name, second.name])}))
 
 	@patch("whatsapp.whatsapp.doctype.wa_account.wa_account._get_whatsapp_client")
 	def test_deleting_an_account_unsubscribes_the_app_from_its_waba(self, get_client):
@@ -125,60 +95,212 @@ class IntegrationTestWAAccount(IntegrationTestCase):
 
 		self.assertFalse(frappe.db.exists("WA Account", account.name))
 
-	def _append_action(self, account, **mapping):
-		account.append(
-			"append_actions",
-			{"append_to": "Contact", "trigger_on": "Incoming", **mapping},
-		)
-		return account
+	def test_app_must_be_installed(self):
+		with self.assertRaisesRegex(frappe.ValidationError, "not installed"):
+			self._account("A", app="no_such_app")
 
-	def test_append_action_rejects_a_field_the_target_doctype_lacks(self):
-		account = self._append_action(
-			self._account("A"), sender_field="mobile_no", sender_name_field="no_such_field"
+	def test_app_cannot_change_after_insert(self):
+		account = self._account("A")
+		account.app = "frappe"
+
+		with self.assertRaises(frappe.ValidationError):
+			account.save()
+
+	def test_a_new_default_clears_the_apps_previous_default(self):
+		previous = self._account("previous", is_default=1)
+		other_app = self._account("other app", app="frappe", is_default=1)
+
+		self._account("new", is_default=1)
+
+		self.assertFalse(frappe.db.get_value("WA Account", previous.name, "is_default"))
+		self.assertTrue(frappe.db.get_value("WA Account", other_app.name, "is_default"))
+
+	def test_disabling_the_default_clears_it(self):
+		account = self._account("default", is_default=1)
+
+		account.disabled = 1
+		account.save()
+
+		self.assertFalse(account.is_default)
+
+	def test_set_default_account_makes_it_the_apps_default(self):
+		previous = self._account("previous", is_default=1)
+		account = self._account("next")
+
+		set_default_account(account.name)
+
+		self.assertTrue(frappe.db.get_value("WA Account", account.name, "is_default"))
+		self.assertFalse(frappe.db.get_value("WA Account", previous.name, "is_default"))
+
+	def test_set_default_account_needs_write_permission(self):
+		account = self._account("guarded")
+		frappe.set_user("Guest")
+		self.addCleanup(frappe.set_user, "Administrator")
+
+		with self.assertRaises(frappe.PermissionError):
+			set_default_account(account.name)
+
+	def test_phone_id_is_required(self):
+		with self.assertRaises(frappe.MandatoryError):
+			self._account("A", phone_id="")
+
+	def test_two_accounts_cannot_share_a_phone_id(self):
+		first = self._account("A")
+
+		with self.assertRaises(frappe.UniqueValidationError):
+			self._account("B", phone_id=first.phone_id)
+
+	def test_append_action_reject_a_field_the_target_doctype_lacks(self):
+		account = self._account("A")
+		account.update(
+			{"append_to": "Contact", "sender_field": "mobile_no", "sender_name_field": "no_such_field"}
 		)
 
 		with self.assertRaises(frappe.ValidationError):
 			account.save()
 
-	def test_append_action_rejects_a_field_that_cannot_hold_the_value(self):
-		# first_name is Data, and a timestamp needs a date field
-		account = self._append_action(
-			self._account("A"),
-			sender_field="mobile_no",
-			sender_name_field="first_name",
-			timestamp_field="first_name",
-		)
+	def test_append_action_reject_a_field_that_cannot_hold_the_value(self):
+		account = self._account("A")
+		account.update({"append_to": "Contact", "sender_field": "mobile_no", "timestamp_field": "first_name"})
 
 		with self.assertRaises(frappe.ValidationError):
 			account.save()
 
-	def test_append_action_rejects_a_child_table_target(self):
-		account = self._append_action(
-			self._account("A"), append_to="DocField", sender_field="fieldname", sender_name_field="label"
-		)
+	def test_append_action_reject_a_child_table_target(self):
+		account = self._account("A")
+		account.update({"append_to": "DocField", "sender_field": "fieldname"})
 
 		with self.assertRaisesRegex(frappe.ValidationError, "cannot append to DocField"):
 			account.save()
 
-	def test_append_action_rejects_a_single_target(self):
-		account = self._append_action(
-			self._account("A"),
-			append_to="System Settings",
-			sender_field="app_name",
-			sender_name_field="app_name",
-		)
+	def test_append_action_reject_a_single_target(self):
+		account = self._account("A")
+		account.update({"append_to": "System Settings", "sender_field": "app_name"})
 
 		with self.assertRaisesRegex(frappe.ValidationError, "cannot append to System Settings"):
 			account.save()
 
-	def test_append_action_accepts_a_mapping_the_target_doctype_supports(self):
-		account = self._append_action(
-			self._account("A"), sender_field="mobile_no", sender_name_field="first_name"
+	def test_append_action_accept_a_mapping_the_target_doctype_supports(self):
+		account = self._account("A")
+		account.update(
+			{"append_to": "Contact", "sender_field": "mobile_no", "sender_name_field": "first_name"}
 		)
 
 		account.save()
 
-		self.assertEqual(account.append_actions[0].sender_field, "mobile_no")
+		self.assertEqual(frappe.db.get_value("WA Account", account.name, "sender_field"), "mobile_no")
+
+	@patch("frappe.enqueue_doc")
+	def test_new_credentials_queue_a_profile_refresh(self, enqueue_doc):
+		account = self._account("A")
+		enqueue_doc.reset_mock()
+		account.access_token = "new_token"
+
+		account.save()
+
+		enqueue_doc.assert_called_once_with(
+			"WA Account", account.name, "refresh_profile", enqueue_after_commit=True
+		)
+
+	@patch("frappe.enqueue_doc")
+	def test_an_unrelated_save_does_not_refresh_the_profile(self, enqueue_doc):
+		account = self._account("A")
+		enqueue_doc.reset_mock()
+		account.auto_read_receipts = 1
+
+		account.save()
+
+		enqueue_doc.assert_not_called()
+
+	@patch(PHOTO_DOWNLOAD)
+	@patch(CLIENT)
+	def test_refresh_profile_stores_the_number_and_a_public_photo(self, get_client, download):
+		_meta_profile(get_client, download)
+		account = self._account("A")
+
+		account.refresh_profile()
+
+		account.reload()
+		self.assertEqual(account.display_phone_number, "+91 80 4567 1200")
+		photo = frappe.get_doc("File", {"file_url": account.profile_photo})
+		self.assertFalse(photo.is_private)
+		self.assertEqual(
+			(photo.attached_to_doctype, photo.attached_to_name, photo.attached_to_field),
+			("WA Account", account.name, "profile_photo"),
+		)
+
+	@patch(PHOTO_DOWNLOAD)
+	@patch(CLIENT)
+	def test_an_unchanged_photo_is_not_stored_twice(self, get_client, download):
+		_meta_profile(get_client, download)
+		account = self._account("A")
+
+		account.refresh_profile()
+		account.refresh_profile()
+
+		self.assertEqual(
+			frappe.db.count("File", {"attached_to_doctype": "WA Account", "attached_to_name": account.name}),
+			1,
+		)
+
+	@patch(PHOTO_DOWNLOAD)
+	@patch(CLIENT)
+	def test_a_changed_photo_replaces_the_stored_file(self, get_client, download):
+		_meta_profile(get_client, download)
+		account = self._account("A")
+		account.refresh_profile()
+		download.return_value.content = b"\x89PNG\r\n\x1a\nnew profile"
+
+		account.refresh_profile()
+
+		account.reload()
+		files = frappe.get_all(
+			"File",
+			filters={"attached_to_doctype": "WA Account", "attached_to_name": account.name},
+			pluck="file_url",
+		)
+		self.assertEqual(files, [account.profile_photo])
+
+	@patch(PHOTO_DOWNLOAD)
+	@patch(CLIENT)
+	def test_a_removed_photo_deletes_the_stored_file(self, get_client, download):
+		_meta_profile(get_client, download)
+		account = self._account("A")
+		account.refresh_profile()
+		get_client.return_value.get_business_profile.return_value = {"data": [{}]}
+
+		account.refresh_profile()
+
+		account.reload()
+		self.assertFalse(account.profile_photo)
+		self.assertFalse(
+			frappe.db.exists("File", {"attached_to_doctype": "WA Account", "attached_to_name": account.name})
+		)
+
+	@patch(PHOTO_DOWNLOAD)
+	@patch(CLIENT)
+	def test_a_meta_error_keeps_the_stored_profile_and_logs_a_warning(self, get_client, download):
+		account = self._account("A")
+		account.db_set({"display_phone_number": "+1 415 555 0134", "profile_photo": "/private/files/old.png"})
+		get_client.return_value.get_phone_number.side_effect = requests.HTTPError("Code 190: bad token")
+
+		account.refresh_profile()
+
+		account.reload()
+		self.assertEqual(account.display_phone_number, "+1 415 555 0134")
+		self.assertEqual(account.profile_photo, "/private/files/old.png")
+		self.assertTrue(frappe.db.exists("WA Log", {"account": account.name, "level": "Warning"}))
+
+	@patch.object(WAAccount, "refresh_profile", autospec=True)
+	def test_the_daily_refresh_skips_disabled_accounts(self, refresh_profile):
+		enabled = self._account("A")
+		disabled = self._account("B", disabled=1)
+
+		refresh_all_profiles()
+
+		refreshed = {call.args[0].name for call in refresh_profile.call_args_list}
+		self.assertIn(enabled.name, refreshed)
+		self.assertNotIn(disabled.name, refreshed)
 
 	def test_field_options_only_offer_fields_that_can_hold_the_value(self):
 		message_fields = {option["value"] for option in get_append_field_options("ToDo", "message_field")}
@@ -388,6 +510,28 @@ class IntegrationTestWAAccount(IntegrationTestCase):
 			self.assertRaises(frappe.PermissionError, get_settings_permissions)
 			self.assertRaises(frappe.PermissionError, get_account_usage, account.name)
 
+	def test_an_apps_own_managed_doctypes_stay_choosable_in_its_account_form(self):
+		managed = {"crm": ["CRM Lead", "CRM Deal"], "helpdesk": ["HD Ticket"]}
+		get_hooks = frappe.get_hooks
+
+		def hooks(name, *args, app_name=None, **kwargs):
+			if name != "whatsapp_managed_doctypes":
+				return get_hooks(name, *args, app_name=app_name, **kwargs)
+			return managed.get(app_name, []) if app_name else [d for ds in managed.values() for d in ds]
+
+		with patch("frappe.get_hooks", side_effect=hooks):
+			self.assertEqual(get_managed_append_doctypes(), ["CRM Lead", "CRM Deal", "HD Ticket"])
+			self.assertEqual(get_managed_append_doctypes("crm"), ["HD Ticket"])
+
 
 def _deny():
 	frappe.throw("Not permitted", frappe.PermissionError)
+
+
+def _meta_profile(get_client, download):
+	get_client.return_value.get_phone_number.return_value = {"display_phone_number": "+91 80 4567 1200"}
+	get_client.return_value.get_business_profile.return_value = {
+		"data": [{"profile_picture_url": "https://pps.whatsapp.net/v/photo.png"}]
+	}
+	download.return_value.content = b"\x89PNG\r\n\x1a\nprofile"
+	download.return_value.headers = {"Content-Type": "image/png"}

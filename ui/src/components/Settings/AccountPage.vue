@@ -17,6 +17,8 @@ const props = defineProps<{
 	listRow?: AccountListRow;
 	canWrite?: boolean;
 	showAppendActions?: boolean;
+	/** The host's app: a new account belongs to it, and the form does not ask. */
+	app?: string;
 	/** The panel's host renders the back button and Save itself, on a phone. */
 	headless?: boolean;
 	actionsTarget?: string;
@@ -26,7 +28,10 @@ defineSlots<{
 	settings?: (props: { doc: WhatsAppAccount; controller: AccountController }) => unknown;
 }>();
 
-const account = useAccount({ name: () => props.name });
+const account = useAccount({
+	name: () => props.name,
+	defaults: props.app ? { app: props.app } : {},
+});
 
 // From the prop, not the controller: a created account leaves this page, so until then the
 // header stays the new account's.
@@ -110,7 +115,11 @@ defineExpose({
 			<div v-if="headless && showEnabled" class="flex">
 				<AccountEnabledSwitch :controller="account" :read-only="!canWrite" />
 			</div>
-			<AccountForm :controller="account" :show-append-actions="showAppendActions">
+			<AccountForm
+				:controller="account"
+				:show-append-actions="showAppendActions"
+				:show-app="!app"
+			>
 				<template v-if="$slots.settings" #settings="{ doc }">
 					<slot name="settings" :doc="doc" :controller="account" />
 				</template>

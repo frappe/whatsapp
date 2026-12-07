@@ -1,11 +1,14 @@
 <script setup lang="ts">
-defineProps<{ icon: string; title: string; description: string }>();
+/** `icon` is an icon class; the `icon` slot takes its place for an icon that is a component. */
+defineProps<{ icon?: string; title: string; description: string }>();
 </script>
 
 <template>
-	<div class="flex flex-col items-center gap-3 py-16 text-center">
+	<div class="my-auto flex flex-col items-center gap-3 py-16 text-center">
 		<div class="flex size-12 items-center justify-center rounded-full bg-surface-gray-2">
-			<span class="size-6 text-ink-gray-6" :class="icon" aria-hidden="true" />
+			<slot name="icon">
+				<span class="size-6 text-ink-gray-6" :class="icon" aria-hidden="true" />
+			</slot>
 		</div>
 		<div class="flex flex-col gap-1">
 			<p class="text-base-medium text-ink-gray-8">{{ title }}</p>

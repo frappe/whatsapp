@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, provide } from "vue";
 import { Button, ErrorMessage, LoadingIndicator, TextInput, toast } from "frappe-ui";
-import { CommitKey, FormLayout, NO_COMMIT } from "@framework/ui/components/FormLayout";
-import type { FormLayoutSchema } from "@framework/ui/components/FormLayout";
+import { CommitKey, FormLayout, NO_COMMIT } from "@framework/ui/FormLayout";
+import type { FormLayoutSchema } from "@framework/ui/FormLayout";
 import { translate as __ } from "@framework/ui/utils/translate";
 import { serverErrorMessage } from "../../utils/serverError";
 import type { WhatsAppSettingsController } from "./useWhatsAppSettings";

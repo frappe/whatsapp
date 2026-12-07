@@ -6,10 +6,11 @@ let knownPermissions: import("./types").SettingsPermissions | null = null;
 <script setup lang="ts">
 import { computed, ref, shallowRef, useTemplateRef, watchEffect } from "vue";
 import { useElementSize } from "@vueuse/core";
-import { Badge, Button, LoadingIndicator, Tabs, call, dialog, toast } from "frappe-ui";
+import { Badge, Button, LoadingIndicator, Select, Tabs, call, dialog, toast } from "frappe-ui";
 import { translate as __ } from "@framework/ui/utils/translate";
 import AccountList from "../Account/AccountList.vue";
 import ListEmptyState from "../common/ListEmptyState.vue";
+import WhatsAppIcon from "../common/WhatsAppIcon.vue";
 import { useAccountList } from "../Account/useAccountList";
 import type { AccountController, WhatsAppAccount } from "../Account/types";
 import FlowList from "../FlowBuilder/FlowList.vue";
@@ -21,6 +22,7 @@ import { useTemplateList } from "../Template/useTemplateList";
 import AccountPage from "./AccountPage.vue";
 import { builderChrome as translatedBuilderChrome, buttonChrome } from "./chromeTranslations";
 import FlowBuilderDialog from "./FlowBuilderDialog.vue";
+import { flowAccounts } from "./flowAccounts";
 import { homeScreen, type HomeScreen } from "./homeScreen";
 import SettingsForm from "./SettingsForm.vue";
 import { serverErrorMessage } from "../../utils/serverError";
@@ -35,8 +37,13 @@ const props = withDefaults(
 		headless?: boolean;
 		/** A Teleport target for the active tab's primary button, such as a phone action bar. */
 		actionsTarget?: string;
-		/** Shows the account's Append Actions table; a host that manages its own rows passes false. */
+		/** Shows the account's Append action section; a host that chooses `append_to` itself passes false. */
 		showAppendActions?: boolean;
+		/**
+		 * The host app, such as "crm". Every tab then shows only that app's accounts and their
+		 * templates and Flows, and a new account belongs to it. Without it, everything shows.
+		 */
+		app?: string;
 	}>(),
 	{ initialTab: "templates", showAppendActions: true }
 );
@@ -62,8 +69,25 @@ type View =
 	| { kind: "account"; name: string };
 
 const root = useTemplateRef<HTMLElement>("root");
-const { width } = useElementSize(root);
+const { width, height } = useElementSize(root);
 const narrow = computed(() => width.value > 0 && width.value < 640);
+
+// A tab's empty state centres on the whole panel rather than on the space under the header
+// and tabs, so the tab content gets bottom padding as tall as what sits above it.
+const tabContent = useTemplateRef<HTMLElement>("tabContent");
+const centringOffset = ref(0);
+watchEffect(
+	() => {
+		void width.value;
+		void height.value;
+		const content = tabContent.value;
+		if (!content || !root.value) return;
+		const innerTop = (el: HTMLElement) =>
+			el.getBoundingClientRect().top + parseFloat(getComputedStyle(el).paddingTop);
+		centringOffset.value = Math.max(0, innerTop(content) - innerTop(root.value));
+	},
+	{ flush: "post" }
+);
 
 const tab = ref<SettingsTab>(props.initialTab);
 const view = shallowRef<View>({ kind: "home" });
@@ -88,15 +112,24 @@ const can = (doctype: keyof SettingsPermissions, ptype: "read" | "write") =>
 const builderChrome = translatedBuilderChrome();
 const flowChrome = buttonChrome();
 
-const templates = useTemplateList();
-const accounts = useAccountList();
+const accounts = useAccountList({ app: props.app });
+const templates = useTemplateList(
+	props.app
+		? { accounts: () => (accounts.loaded ? accounts.rows.map((row) => row.name) : null) }
+		: {}
+);
 const flows = shallowRef<FlowListSession | null>(null);
+const chosenFlowAccount = ref("");
+const flowBusinessIds = ref<string[] | null>(null);
 const settings = shallowRef<WhatsAppSettingsController | null>(null);
 const creatingFlow = ref(false);
 const openFlow = ref("");
 
 const screen = computed<HomeScreen>((previous) =>
-	homeScreen({ permissionsKnown: Boolean(permissions.value), accounts: accounts.state }, previous)
+	homeScreen(
+		{ permissionsKnown: Boolean(permissions.value), accounts: accounts.state },
+		previous
+	)
 );
 
 const tabs = computed(() =>
@@ -108,12 +141,28 @@ const tabs = computed(() =>
 	].filter((t) => !permissions.value || can(t.doctype, "read"))
 );
 
-// Flows are listed, synced and created in the default account's business.
+const flowChoice = computed(() => flowAccounts(accounts.rows, flowBusinessIds.value));
+const flowAccountOptions = computed(() => flowChoice.value.options);
+const flowAccount = computed(() =>
+	flowAccountOptions.value.some((option) => option.value === chosenFlowAccount.value)
+		? chosenFlowAccount.value
+		: flowChoice.value.first
+);
+
+// Refetched as the shown list changes, so a first Flow created or synced brings the choice.
 watchEffect(() => {
-	const account = accounts.defaultAccount;
+	if (tab.value !== "flows" || !flows.value?.loaded) return;
+	void flows.value.rows.length;
+	call<string[]>("whatsapp.whatsapp.flows.builder_reads.get_flow_business_ids").then(
+		(ids) => (flowBusinessIds.value = ids)
+	);
+});
+
+watchEffect(() => {
+	const account = flowAccount.value;
 	if (tab.value !== "flows" || screen.value !== "tabs" || !accounts.loaded) return;
-	if (flows.value && flows.value.account === (account || undefined)) return;
-	flows.value = useFlowList({ account: account || undefined });
+	if (flows.value && flows.value.account === account) return;
+	flows.value = useFlowList({ account });
 });
 
 watchEffect(() => {
@@ -277,6 +326,7 @@ defineExpose({ tab, view, title, saving, back, save, discard, newTemplate });
 			:list-row="accounts.rows.find((row) => row.name === view.name)"
 			:can-write="can('WA Account', 'write')"
 			:show-append-actions="showAppendActions"
+			:app="app"
 			:headless="headless"
 			:actions-target="actionsTarget"
 			@back="back"
@@ -289,10 +339,7 @@ defineExpose({ tab, view, title, saving, back, save, discard, newTemplate });
 
 		<div v-else class="wa-settings-tabs flex h-full flex-col">
 			<!-- Hidden rather than removed when headless, so the primary button can still teleport out. -->
-			<div
-				class="flex items-start justify-between gap-4 pb-4"
-				:class="{ hidden: headless }"
-			>
+			<div class="flex items-start justify-between gap-4 pb-4" :class="{ hidden: headless }">
 				<div class="flex min-w-0 flex-col gap-1">
 					<slot name="header" :title="title" :dirty="dirty">
 						<h2 class="flex items-center gap-2 text-md-semibold text-ink-gray-8">
@@ -334,16 +381,21 @@ defineExpose({ tab, view, title, saving, back, save, discard, newTemplate });
 			>
 				{{ serverErrorMessage(permissionsError) }}
 			</p>
-			<div v-else-if="screen === 'loading'" class="flex flex-1 items-center justify-center py-16">
+			<div
+				v-else-if="screen === 'loading'"
+				class="flex flex-1 items-center justify-center py-16"
+			>
 				<LoadingIndicator class="size-6" />
 			</div>
 			<div v-else-if="screen === 'setup'" class="flex min-h-0 flex-1 overflow-auto">
 				<ListEmptyState
 					class="m-auto max-w-sm"
-					icon="lucide-message-circle"
 					:title="setupCopy.title"
 					:description="setupCopy.description"
 				>
+					<template #icon>
+						<WhatsAppIcon class="size-6 text-ink-gray-6" />
+					</template>
 					<template v-if="primary && !actionsTarget" #default>
 						<Button
 							variant="solid"
@@ -362,7 +414,11 @@ defineExpose({ tab, view, title, saving, back, save, discard, newTemplate });
 				class="min-h-0 flex-1 [&>[data-slot=tab-panel]]:flex [&>[data-slot=tab-panel]]:min-h-0 [&>[data-slot=tab-panel]]:flex-col [&>[data-slot=tab-panel]]:overflow-auto"
 			>
 				<template #tab-panel="{ tab: panel }">
-					<div class="flex flex-col pt-4 sm:pt-5">
+					<div
+						ref="tabContent"
+						class="flex flex-1 flex-col pt-4 sm:pt-5"
+						:style="{ paddingBottom: `${centringOffset}px` }"
+					>
 						<TemplateList
 							v-if="panel.value === 'templates'"
 							:controller="templates"
@@ -375,6 +431,16 @@ defineExpose({ tab, view, title, saving, back, save, discard, newTemplate });
 								{{ __("Edit Flows on a computer.") }}
 							</p>
 							<template v-else-if="flows">
+								<Select
+									v-if="flowAccountOptions.length > 1"
+									class="mb-4 w-56"
+									:label="__('Account')"
+									:options="flowAccountOptions"
+									:model-value="flowAccount"
+									@update:model-value="
+										(value) => (chosenFlowAccount = String(value))
+									"
+								/>
 								<FlowList
 									:controller="flows"
 									:can-write="can('WA Flow', 'write') && Boolean(flows.account)"

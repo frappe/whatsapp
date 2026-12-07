@@ -4,7 +4,7 @@
  */
 
 import type { MaybeRefOrGetter } from "vue";
-import type { FieldMeta } from "@framework/ui/components/FormLayout";
+import type { FieldMeta } from "@framework/ui/FormLayout";
 import type { WhatsAppFlowStatus, WhatsAppTemplateButton } from "../Messages/types";
 import type { FieldOption } from "../Account/types";
 import type { FlowButtonChrome } from "./flowChrome";
@@ -221,8 +221,10 @@ export interface TemplateSelectorProps {
   referenceDoctype: string;
   /** the sent template attaches to it, and the cards preview its values */
   referenceDocname?: string;
-  /** recipient: a `WA Profile` name, or a phone number matched on the default account; Send is off and a hint shows while empty */
+  /** recipient: a `WA Profile` name, or a phone number; Send is off and a hint shows while empty */
   to?: string;
+  /** offers only this account's templates and sends from it: `MessagesController.account` */
+  account?: string;
   /** `frappe.get_all` filters that narrow the templates offered */
   filters?: Record<string, unknown>;
 }

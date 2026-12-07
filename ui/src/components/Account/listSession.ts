@@ -1,22 +1,24 @@
 import type { AccountListApi, AccountListRow, AccountUsage } from "./types";
 
-/** The accounts list and the default account. `useAccountList` makes it reactive. */
+/** The accounts list, of every app or of one. `useAccountList` makes it reactive. */
 export class AccountListSession {
   rows: AccountListRow[] = [];
-  defaultAccount = "";
   loading = false;
   loaded = false;
   error: unknown = null;
   /** Accounts whose Enabled switch is saving. */
   toggling: string[] = [];
 
-  constructor(private api: AccountListApi) {}
+  constructor(
+    private api: AccountListApi,
+    readonly app?: string
+  ) {}
 
   async load() {
     this.loading = true;
     this.error = null;
     try {
-      [this.rows, this.defaultAccount] = await Promise.all([this.api.list(), this.api.defaultAccount()]);
+      this.rows = await this.api.list(this.app);
       this.loaded = true;
     } catch (e) {
       this.error = e;
@@ -30,16 +32,6 @@ export class AccountListSession {
   get state(): "loading" | "error" | "empty" | "rows" {
     if (!this.loaded) return this.error ? "error" : "loading";
     return this.rows.length ? "rows" : "empty";
-  }
-
-  /** Something has to stay the default, so it goes last. The server refuses it too. */
-  deleteBlocked(name: string) {
-    return this.rows.length > 1 && name === this.defaultAccount;
-  }
-
-  async setDefault(name: string) {
-    await this.api.setDefault(name);
-    this.defaultAccount = name;
   }
 
   /**
@@ -59,6 +51,11 @@ export class AccountListSession {
 
   async disable(name: string) {
     await this.api.disable(name);
+    await this.load();
+  }
+
+  async setDefault(name: string) {
+    await this.api.setDefault(name);
     await this.load();
   }
 

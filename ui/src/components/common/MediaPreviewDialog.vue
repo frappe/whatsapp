@@ -99,6 +99,8 @@ watch(
 					:rows="1"
 					:placeholder="captionPlaceholder"
 					@keydown.enter.exact="sendOnEnter"
+					@keydown.meta.enter.exact="sendOnEnter"
+					@keydown.ctrl.enter.exact="sendOnEnter"
 				/>
 			</div>
 		</template>

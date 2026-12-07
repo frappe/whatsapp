@@ -3,8 +3,8 @@ import { computed, ref, useTemplateRef, watch } from "vue";
 import { useElementSize } from "@vueuse/core";
 import { Badge, Button, Dropdown, Skeleton, TextInput, dialog, toast } from "frappe-ui";
 import { List, ListCell, ListHeader, ListHeaderCell, ListRow, ListRows } from "frappe-ui/list";
-import { Filter, serializeFilters } from "@framework/ui/components/Filter";
-import type { FilterCondition } from "@framework/ui/components/Filter";
+import { Filter, serializeFilters } from "@framework/ui/Filter";
+import type { FilterCondition } from "@framework/ui/Filter";
 import { translate as __ } from "@framework/ui/utils/translate";
 import ListEmptyState from "../common/ListEmptyState.vue";
 import { serverErrorMessage } from "../../utils/serverError";
@@ -104,7 +104,7 @@ function askDelete(row: TemplateListRow) {
 </script>
 
 <template>
-	<div ref="root" class="flex flex-col gap-6 text-ink-gray-8">
+	<div ref="root" class="flex flex-1 flex-col gap-6 text-ink-gray-8">
 		<div v-if="state !== 'error' && state !== 'empty'" class="flex items-center gap-2">
 			<TextInput
 				v-model="search"
@@ -128,7 +128,10 @@ function askDelete(row: TemplateListRow) {
 			/>
 		</div>
 
-		<div v-if="state === 'error'" class="flex flex-col items-center gap-3 py-16 text-center">
+		<div
+			v-if="state === 'error'"
+			class="my-auto flex flex-col items-center gap-3 py-16 text-center"
+		>
 			<p class="text-p-base text-ink-gray-7">
 				{{ __("Couldn't load templates") }}: {{ serverErrorMessage(controller.error) }}
 			</p>

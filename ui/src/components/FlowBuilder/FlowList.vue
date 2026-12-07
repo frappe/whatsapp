@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { Badge, Button, Skeleton, TextInput, dayjsLocal, toast } from "frappe-ui";
-import ConfirmDeleteButton from "../common/ConfirmDeleteButton.vue";
+import { Badge, Button, Dropdown, Skeleton, TextInput, dayjsLocal, dialog, toast } from "frappe-ui";
 import {
 	List,
 	ListCell,
@@ -34,7 +33,9 @@ const statusFilter = ref<WhatsAppFlowStatus[]>([]);
 const categoryFilter = ref<FlowCategory[]>([]);
 
 const rows = computed(() => {
-	const sorted = props.controller.rows.filter(matches).sort((a, b) => a.modified.localeCompare(b.modified));
+	const sorted = props.controller.rows
+		.filter(matches)
+		.sort((a, b) => a.modified.localeCompare(b.modified));
 	return direction.value === "asc" ? sorted : sorted.reverse();
 });
 
@@ -42,7 +43,10 @@ function matches(row: FlowListRow) {
 	const query = search.value.trim().toLowerCase();
 	if (query && !row.flow_name.toLowerCase().includes(query)) return false;
 	if (statusFilter.value.length && !statusFilter.value.includes(row.status)) return false;
-	return !categoryFilter.value.length || categoryFilter.value.some((c) => row.categories.includes(c));
+	return (
+		!categoryFilter.value.length ||
+		categoryFilter.value.some((c) => row.categories.includes(c))
+	);
 }
 
 function clearFilters() {
@@ -65,13 +69,34 @@ function categories(row: FlowListRow) {
 	return row.categories.map((category) => chrome.value[category] ?? category).join(", ");
 }
 
-/** A refusal, such as templates still using the Flow, shows as a toast. */
-async function deleteFlow(row: FlowListRow) {
-	try {
-		await props.controller.remove(row.name);
-	} catch (e) {
-		toast.error(serverErrorMessage(e));
-	}
+function rowActions(row: FlowListRow) {
+	const edit = {
+		label: chrome.value.openFlow,
+		icon: "lucide-pencil",
+		onClick: () => emit("open", row.name),
+	};
+	// Meta deletes only a Draft.
+	if (row.status !== "Draft") return [edit];
+	const remove = {
+		label: chrome.value.delete,
+		icon: "lucide-trash-2",
+		theme: "red" as const,
+		onClick: () => askDelete(row),
+	};
+	return [edit, remove];
+}
+
+function askDelete(row: FlowListRow) {
+	dialog.danger({
+		title: format(chrome.value.deleteFlowTitle, row.flow_name),
+		message: chrome.value.deleteFlowMessage,
+		confirmLabel: chrome.value.delete,
+		cancelLabel: chrome.value.cancel,
+		onConfirm: async ({ close }: { close: () => void }) => {
+			await props.controller.remove(row.name);
+			close();
+		},
+	});
 }
 
 async function sync() {
@@ -84,7 +109,7 @@ async function sync() {
 </script>
 
 <template>
-	<div class="flex flex-col gap-6 text-ink-gray-8">
+	<div class="flex flex-1 flex-col gap-6 text-ink-gray-8">
 		<div v-if="!hideHeader" class="flex items-start justify-between gap-4">
 			<div class="flex min-w-0 flex-col gap-1">
 				<h2 class="text-xl-semibold text-ink-gray-9">{{ chrome.listTitle }}</h2>
@@ -111,7 +136,11 @@ async function sync() {
 					<span class="lucide-search size-4 text-ink-gray-6" aria-hidden="true" />
 				</template>
 			</TextInput>
-			<FlowListFilter v-model:statuses="statusFilter" v-model:categories="categoryFilter" :chrome="chrome" />
+			<FlowListFilter
+				v-model:statuses="statusFilter"
+				v-model:categories="categoryFilter"
+				:chrome="chrome"
+			/>
 			<!-- Meta owns a Flow's status, so it moves only on a sync or a webhook. -->
 			<Button
 				v-if="canSync"
@@ -123,7 +152,10 @@ async function sync() {
 			/>
 		</div>
 
-		<div v-if="controller.error" class="flex flex-col items-center gap-3 py-16 text-center">
+		<div
+			v-if="controller.error"
+			class="my-auto flex flex-col items-center gap-3 py-16 text-center"
+		>
 			<p class="text-p-base text-ink-gray-7">
 				{{ chrome.listError }}: {{ serverErrorMessage(controller.error) }}
 			</p>
@@ -236,12 +268,14 @@ async function sync() {
 							}}</span>
 						</ListCell>
 						<ListCell v-if="canWrite">
-							<ConfirmDeleteButton
-								v-if="item.status === 'Draft'"
-								:label="chrome.deleteFlow"
-								:confirm-label="chrome.confirmDelete"
-								@confirm="deleteFlow(item as FlowListRow)"
-							/>
+							<Dropdown :options="rowActions(item as FlowListRow)" align="end">
+								<Button
+									variant="ghost"
+									icon="lucide-more-horizontal"
+									:aria-label="chrome.flowActions"
+									@click.stop
+								/>
+							</Dropdown>
 						</ListCell>
 					</ListRow>
 				</template>
