@@ -9,39 +9,48 @@ function row(name: string, overrides: Partial<AccountListRow> = {}): AccountList
 function fakeApi(overrides: Partial<AccountListApi> = {}): AccountListApi {
   return {
     list: vi.fn(async () => [row("Main"), row("Support")]),
-    defaultAccount: vi.fn(async () => "Main"),
-    setDefault: vi.fn(async () => {}),
     usage: vi.fn(async () => ({ "WA Message": 0, "WA Template": 0 })),
     remove: vi.fn(async () => {}),
     disable: vi.fn(async () => {}),
     enable: vi.fn(async () => {}),
+    setDefault: vi.fn(async () => {}),
     ...overrides,
   };
 }
 
 describe("AccountListSession", () => {
-  it("loads the accounts and which one is the default", async () => {
-    const list = new AccountListSession(fakeApi());
+  it("loads the accounts", async () => {
+    const api = fakeApi();
+    const list = new AccountListSession(api);
 
     await list.load();
 
     expect(list.rows.map((r) => r.name)).toEqual(["Main", "Support"]);
-    expect(list.defaultAccount).toBe("Main");
+    expect(api.list).toHaveBeenCalledWith(undefined);
   });
 
-  it("refuses to delete the default while other accounts remain", async () => {
-    const list = new AccountListSession(fakeApi());
+  it("lists only the accounts of its app", async () => {
+    const api = fakeApi();
+    const list = new AccountListSession(api, "crm");
+
     await list.load();
 
-    expect(list.deleteBlocked("Main")).toBe(true);
-    expect(list.deleteBlocked("Support")).toBe(false);
+    expect(api.list).toHaveBeenCalledWith("crm");
   });
 
-  it("lets the only account be deleted even though it is the default", async () => {
-    const list = new AccountListSession(fakeApi({ list: vi.fn(async () => [row("Main")]) }));
+  it("makes an account the default and reloads, since the previous default changed too", async () => {
+    const lists = [
+      [row("Main", { is_default: 1 }), row("Support")],
+      [row("Main"), row("Support", { is_default: 1 })],
+    ];
+    const api = fakeApi({ list: vi.fn(async () => lists.shift()!) });
+    const list = new AccountListSession(api);
     await list.load();
 
-    expect(list.deleteBlocked("Main")).toBe(false);
+    await list.setDefault("Support");
+
+    expect(api.setDefault).toHaveBeenCalledWith("Support");
+    expect(list.rows.filter((r) => r.is_default).map((r) => r.name)).toEqual(["Support"]);
   });
 
   it("returns what still links to an account instead of deleting it", async () => {
@@ -75,17 +84,6 @@ describe("AccountListSession", () => {
 
     expect(api.disable).toHaveBeenCalledWith("Support");
     expect(api.list).toHaveBeenCalled();
-  });
-
-  it("records the new default", async () => {
-    const api = fakeApi();
-    const list = new AccountListSession(api);
-    await list.load();
-
-    await list.setDefault("Support");
-
-    expect(api.setDefault).toHaveBeenCalledWith("Support");
-    expect(list.defaultAccount).toBe("Support");
   });
 
   it("names what the list should draw", async () => {

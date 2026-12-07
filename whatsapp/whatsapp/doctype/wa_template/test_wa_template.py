@@ -33,9 +33,10 @@ class IntegrationTestWATemplate(WithoutHostAccessGuards, IntegrationTestCase):
 		uid = frappe.generate_hash(length=6)
 		doc = frappe.get_doc(
 			doctype="WA Account",
+			app="whatsapp",
 			account_name=f"_Test Account {uid}",
 			status="Active",
-			phone_id="1234567890",
+			phone_id=f"phone_{uid}",
 			business_id="test_business",
 			app_id="test_app",
 			access_token="test_token",
@@ -309,9 +310,10 @@ class IntegrationTestTemplateLanguages(IntegrationTestCase):
 		return (
 			frappe.get_doc(
 				doctype="WA Account",
+				app="whatsapp",
 				account_name=f"_Test Lang Acc {uid}",
 				status="Active",
-				phone_id="1234567890",
+				phone_id=f"phone_{uid}",
 				business_id="test_business",
 				app_id="test_app",
 				access_token="test_token",
@@ -433,9 +435,10 @@ class IntegrationTestGetSendableTemplates(WithoutHostAccessGuards, IntegrationTe
 		return (
 			frappe.get_doc(
 				doctype="WA Account",
+				app="whatsapp",
 				account_name=f"_Test Sendable Acc {uid}",
 				status="Active",
-				phone_id="1234567890",
+				phone_id=f"phone_{uid}",
 				business_id="test_business",
 				app_id="test_app",
 				access_token="test_token",
@@ -593,6 +596,15 @@ class IntegrationTestGetSendableTemplates(WithoutHostAccessGuards, IntegrationTe
 		self.assertNotIn(dropped, names)
 		widened = get_sendable_templates("ToDo", filters={"status": "Pending"})
 		self.assertNotIn(pending, [t.name for t in widened])
+
+	def test_an_account_lists_only_its_own_templates(self):
+		own = self._make_template("own", reference_doctype="ToDo")
+		self.account = self._make_account()
+		other = self._make_template("other_account", reference_doctype="ToDo")
+
+		names = [t.name for t in get_sendable_templates("ToDo", account=self.account)]
+		self.assertIn(other, names)
+		self.assertNotIn(own, names)
 
 
 class TestUtils:
@@ -889,9 +901,10 @@ class IntegrationTestRetiredLanguageCodePatch(IntegrationTestCase):
 		self.account = (
 			frappe.get_doc(
 				doctype="WA Account",
+				app="whatsapp",
 				account_name=f"_Test Retired Acc {self.uid}",
 				status="Active",
-				phone_id="1234567890",
+				phone_id=f"phone_{self.uid}",
 				business_id="test_business",
 				app_id="test_app",
 				access_token="test_token",

@@ -22,7 +22,7 @@ from whatsapp.whatsapp.api.utils import (
 	log,
 )
 from whatsapp.whatsapp.api.whatsapp import WhatsApp
-from whatsapp.whatsapp.doctype.wa_profile.wa_profile import lock_profile
+from whatsapp.whatsapp.doctype.wa_profile.wa_profile import link_profile, lock_profile
 from whatsapp.whatsapp.flows.response_actions import run_response_actions
 from whatsapp.whatsapp.flows.send import (
 	assign_flow_token,
@@ -80,10 +80,8 @@ class WAMessage(Document):
 	# end: auto-generated types
 
 	def before_insert(self) -> None:
-		if self.direction == "Outgoing" and not self.whatsapp_account:
-			default_account = frappe.db.get_single_value("WA Settings", "default_account")
-			if default_account:
-				self.whatsapp_account = default_account
+		if self.direction == "Outgoing" and self.to:
+			self._set_account_from_profile()
 
 	def after_insert(self) -> None:
 		self.notify_change()
@@ -104,7 +102,6 @@ class WAMessage(Document):
 
 	def on_submit(self) -> None:
 		if self.direction == "Outgoing" and self.status == "Sent":
-			process_append_actions(self, trigger_on="Outgoing")
 			self.run_notifications("on_send")
 		elif self.direction == "Incoming" and self.flow_response:
 			# Frappe runs Notifications, Webhooks and Server Scripts after this, so they see the actions' writes.
@@ -119,27 +116,36 @@ class WAMessage(Document):
 		self.notify_change()
 
 	def notify_change(self) -> None:
-		"""Tell any host rendering the reference document to refetch its messages.
+		"""Tell any host rendering the reference document, or a record linked to this
+		message's conversation, to refetch its messages.
 
-		Scoped to that document's room, as `Communication.notify_change` is: joining one
+		Scoped to each document's room, as `Communication.notify_change` is: joining one
 		needs read permission, while the no-doctype fallback is the site room every Desk
-		user is in — hence also the early return. `after_commit` keeps a client from
-		refetching rows the transaction has not written yet, and paths that write with
-		`frappe.db.set_value` skip controller hooks and must call this themselves.
+		user is in — so nothing is published without a document. `after_commit` keeps a
+		client from refetching rows the transaction has not written yet, and paths that
+		write with `frappe.db.set_value` skip controller hooks and must call this themselves.
 		"""
-		if not (self.reference_doctype and self.reference_docname):
-			return
+		for doctype, docname in self._records_showing_this_message():
+			frappe.publish_realtime(
+				"whatsapp_message",
+				{"reference_doctype": doctype, "reference_docname": docname},
+				doctype=doctype,
+				docname=docname,
+				after_commit=True,
+			)
 
-		frappe.publish_realtime(
-			"whatsapp_message",
-			{
-				"reference_doctype": self.reference_doctype,
-				"reference_docname": self.reference_docname,
-			},
-			doctype=self.reference_doctype,
-			docname=self.reference_docname,
-			after_commit=True,
-		)
+	def _records_showing_this_message(self) -> list[tuple[str, str]]:
+		records = []
+		if self.reference_doctype and self.reference_docname:
+			records.append((self.reference_doctype, self.reference_docname))
+		if self.to:
+			records += frappe.get_all(
+				"Dynamic Link",
+				filters={"parenttype": "WA Profile", "parent": self.to},
+				fields=["link_doctype", "link_name"],
+				as_list=True,
+			)
+		return list(dict.fromkeys(tuple(record) for record in records))
 
 	def _validate_outgoing(self) -> None:
 		if not self.to:
@@ -151,6 +157,17 @@ class WAMessage(Document):
 		self._check_profile_blocked()
 		if self.is_template and self.whatsapp_template:
 			self._validate_template_reference()
+
+	def _set_account_from_profile(self) -> None:
+		"""A conversation is one business number, so its messages go out on the profile's account."""
+		profile_account = frappe.db.get_value("WA Profile", self.to, "whatsapp_account")
+		if self.whatsapp_account and self.whatsapp_account != profile_account:
+			frappe.throw(
+				_("This conversation belongs to WhatsApp account {0}, not {1}.").format(
+					profile_account, self.whatsapp_account
+				)
+			)
+		self.whatsapp_account = profile_account
 
 	def _check_profile_blocked(self) -> None:
 		profile = frappe.get_cached_doc("WA Profile", self.to)
@@ -411,103 +428,75 @@ class WAMessage(Document):
 		return payload
 
 
-def process_append_actions(doc, trigger_on: str) -> None:
-	"""Attach the message to a document. A reference the message already carries is kept,
-	else the conversation's latest one to an append action's target is reused, and only a
-	conversation with none creates documents from the account's append actions. Rows for a
-	host's managed doctypes are left to that host."""
+def process_append_to(doc) -> None:
+	"""The message keeps no reference: the record shows it through the profile link."""
 	if doc.reference_doctype and doc.reference_docname:
 		return
 
 	account = frappe.get_cached_doc("WA Account", doc.whatsapp_account)
-	managed = get_managed_doctypes()
-	actions = [
-		action
-		for action in account.get("append_actions", [])
-		if action.trigger_on in (trigger_on, "Both") and action.append_to and action.append_to not in managed
-	]
-	if not actions:
+	if not account.append_to or account.append_to in get_managed_doctypes():
 		return
 
 	lock_profile(doc.to)
-	targets = [action.append_to for action in actions]
-	reference = _previous_reference(doc, targets) or _create_from_actions(doc, actions)
-	if not reference:
+	if _linked_record(doc.to, account.append_to):
 		return
 
-	doctype, docname = reference
-	doc.db_set({"reference_doctype": doctype, "reference_docname": docname})
-	_link_profile(doc.to, doctype, docname)
-	doc.notify_change()
+	profile = frappe.get_cached_doc("WA Profile", doc.to)
+	docname = _record_for_sender(account, profile.phone_number) or _create_record(doc, account, profile)
+	if docname:
+		link_profile(doc.to, account.append_to, docname)
+		doc.notify_change()
 
 
-def _previous_reference(doc, targets: list[str]) -> tuple[str, str] | None:
+def _linked_record(profile_name: str, doctype: str) -> str | None:
 	# for_update reads rows committed after this transaction's snapshot began, which a
 	# plain read under REPEATABLE READ would miss.
-	row = frappe.db.get_value(
-		"WA Message",
-		{
-			"to": doc.to,
-			"name": ("!=", doc.name),
-			"reference_doctype": ("in", targets),
-			"reference_docname": ("is", "set"),
-		},
-		["reference_doctype", "reference_docname"],
-		order_by="creation desc",
+	return frappe.db.get_value(
+		"Dynamic Link",
+		{"parenttype": "WA Profile", "parent": profile_name, "link_doctype": doctype},
+		"link_name",
 		for_update=True,
 	)
-	return tuple(row) if row else None
 
 
-def _create_from_actions(doc, actions) -> tuple[str, str] | None:
-	profile = frappe.get_cached_doc("WA Profile", doc.to)
-	reference = None
-
-	for action in actions:
-		try:
-			new_doc = frappe.new_doc(action.append_to)
-
-			# a mapped field is written even when the message carries no value, so an
-			# empty field on the created document means exactly that
-			if action.sender_field:
-				new_doc.set(action.sender_field, profile.phone_number)
-
-			if action.sender_name_field:
-				new_doc.set(action.sender_name_field, profile.profile_name)
-
-			if action.message_field:
-				new_doc.set(action.message_field, doc.message)
-
-			if action.timestamp_field:
-				new_doc.set(action.timestamp_field, doc.timestamp)
-
-			new_doc.insert(ignore_permissions=True)
-
-			reference = reference or (action.append_to, new_doc.name)
-		except Exception:
-			log(
-				"Error",
-				"Message",
-				f"Append action failed: could not create {action.append_to} from message",
-				account=doc.whatsapp_account,
-				reference_doctype="WA Message",
-				reference_docname=doc.name,
-				traceback=frappe.get_traceback(),
-			)
-			frappe.log_error(
-				title="WhatsApp Append Action Failed",
-				message=f"Failed to create {action.append_to} from message {doc.name}: {frappe.get_traceback()}",
-			)
-
-	return reference
+def _record_for_sender(account, phone_number: str) -> str | None:
+	if not account.sender_field:
+		return None
+	return frappe.db.get_value(
+		account.append_to, {account.sender_field: phone_number}, "name", order_by="creation asc"
+	)
 
 
-def _link_profile(profile_name: str, doctype: str, docname: str) -> None:
-	profile = frappe.get_doc("WA Profile", profile_name)
-	if any(link.link_doctype == doctype and link.link_name == docname for link in profile.links):
-		return
-	profile.append("links", {"link_doctype": doctype, "link_name": docname, "link_title": docname})
-	profile.save(ignore_permissions=True)
+def _create_record(doc, account, profile) -> str | None:
+	try:
+		record = frappe.new_doc(account.append_to)
+		# a mapped field is written even when the message carries no value, so an
+		# empty field on the created document means exactly that
+		for slot, value in (
+			("sender_field", profile.phone_number),
+			("sender_name_field", profile.profile_name),
+			("message_field", doc.message),
+			("timestamp_field", doc.timestamp),
+		):
+			if fieldname := account.get(slot):
+				record.set(fieldname, value)
+		record.insert(ignore_permissions=True)
+		return record.name
+	except Exception:
+		log(
+			"Error",
+			"Message",
+			f"Append failed: could not create {account.append_to} from message",
+			account=doc.whatsapp_account,
+			reference_doctype="WA Message",
+			reference_docname=doc.name,
+			traceback=frappe.get_traceback(),
+		)
+		frappe.log_error(
+			title="WhatsApp Append Failed",
+			message=f"Failed to create {account.append_to} from message {doc.name}: {frappe.get_traceback()}",
+		)
+		return None
 
 
 def _get_whatsapp_client(account, settings) -> WhatsApp:

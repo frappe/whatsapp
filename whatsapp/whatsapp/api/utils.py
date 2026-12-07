@@ -84,8 +84,8 @@ def run_access_guards() -> None:
 
 def get_managed_doctypes() -> list[str]:
 	"""Append-to doctypes a host app creates records for itself, from its
-	`whatsapp_managed_doctypes` hook. Their append action rows are the host's opt-in switch,
-	so this app neither runs them nor lists them in the account form's table."""
+	`whatsapp_managed_doctypes` hook. An account appending to one is the host's opt-in
+	switch, so this app does not run it."""
 	return frappe.get_hooks("whatsapp_managed_doctypes")
 
 

@@ -5,9 +5,7 @@
 
 import type { MaybeRefOrGetter } from "vue";
 
-export type AppendTrigger = "Incoming" | "Outgoing" | "Both";
-
-/** The four mapping slots on an append action, each naming a field on `append_to`. */
+/** The four append action mapping slots, each naming a field on `append_to`. */
 export type MappingSlot =
   "message_field" | "sender_field" | "sender_name_field" | "timestamp_field";
 
@@ -18,25 +16,13 @@ export const MAPPING_SLOTS: readonly MappingSlot[] = [
   "timestamp_field",
 ];
 
-/** One `WhatsApp Account Append` row. */
-export interface AppendAction {
-  /** docname once saved; a new row has none until the first save */
-  name?: string;
-  append_to: string;
-  trigger_on: AppendTrigger;
-  message_field?: string;
-  sender_field?: string;
-  sender_name_field?: string;
-  timestamp_field?: string;
-  idx?: number;
-  [key: string]: unknown;
-}
-
 export interface WhatsAppAccount {
   doctype: "WA Account";
   /** docname; absent on an account that has not been created yet */
   name?: string;
   account_name?: string;
+  /** the app that owns the account; set once, when it is created */
+  app?: string;
   status?: "Active";
   app_id?: string;
   business_id?: string;
@@ -48,7 +34,16 @@ export interface WhatsAppAccount {
   access_token?: string;
   auto_read_receipts?: 0 | 1;
   disabled?: 0 | 1;
-  append_actions: AppendAction[];
+  /** the doctype a new sender's conversation is linked to, found by `sender_field` or created */
+  append_to?: string;
+  message_field?: string;
+  sender_field?: string;
+  sender_name_field?: string;
+  timestamp_field?: string;
+  /** read from Meta */
+  display_phone_number?: string;
+  /** a private File URL, read from Meta */
+  profile_photo?: string;
   modified?: string;
   [key: string]: unknown;
 }
@@ -86,14 +81,14 @@ export interface AccountController {
    */
   save(): Promise<string | null>;
   reload(): Promise<void>;
-  /** Blanks the row's four mapping slots and loads the options for the new doctype. */
-  setAppendTo(row: AppendAction, doctype: string | null): Promise<void>;
-  /** Options for one slot on one doctype; empty until loaded. Shared by every row on that doctype. */
+  /** Sets the append action's doctype, blanks its four mappings and loads their options. */
+  setAppendTo(doctype: string | null): Promise<void>;
+  /** Options for one slot on one doctype; empty until loaded. */
   optionsFor(doctype: string | undefined, slot: MappingSlot): FieldOption[];
   /**
-   * Append-to doctypes the installed host apps create records for themselves (their
-   * `whatsapp_managed_doctypes` hook). Their rows are switched by the host's settings, so the
-   * table leaves them out; they are still saved with the account.
+   * Append-to doctypes other host apps create records for themselves (their
+   * `whatsapp_managed_doctypes` hook), which the append action does not offer. The account's
+   * own app's doctypes stay choosable.
    */
   managedDoctypes: string[];
   /** Meta's subscription state, null until checked; a save that changes the credentials fills it too. */
@@ -109,17 +104,11 @@ export interface AccountController {
 
 export interface AccountFormProps {
   controller: AccountController;
-  /** Shows the Append Actions table; a host that manages the rows itself passes false. */
+  /** Shows the Append action section; a host that chooses `append_to` itself passes false. */
   showAppendActions?: boolean;
+  /** Shows the App field; a host that sets `app` itself passes false. */
+  showApp?: boolean;
 }
-
-export interface AppendActionsTableProps {
-  controller: AccountController;
-}
-
-/** The row a host's toggle adds when switched on; its mappings are the host's presets. */
-export type AppendToggleRow = Pick<AppendAction, "append_to" | "trigger_on"> &
-  Partial<Pick<AppendAction, MappingSlot>>;
 
 /** Meta's answer on whether the app is subscribed to the account's WhatsApp Business Account. */
 export interface WebhookState {
@@ -138,8 +127,14 @@ export type AccountAction = "check" | "unsubscribe";
 export interface AccountListRow {
   name: string;
   account_name?: string;
+  app?: string;
   phone_id?: string;
+  business_id?: string;
+  display_phone_number?: string;
+  profile_photo?: string;
   disabled?: 0 | 1;
+  /** first messages from its app start on it */
+  is_default?: 0 | 1;
 }
 
 export interface AccountUsage {
@@ -149,12 +144,13 @@ export interface AccountUsage {
 
 /** The server calls behind the accounts list; a story or test passes its own. */
 export interface AccountListApi {
-  list(): Promise<AccountListRow[]>;
-  defaultAccount(): Promise<string>;
-  setDefault(name: string): Promise<void>;
+  /** Every account, or only those `app` owns. */
+  list(app?: string): Promise<AccountListRow[]>;
   /** Records per doctype that still link to the account. */
   usage(name: string): Promise<Record<string, number>>;
   remove(name: string): Promise<void>;
   disable(name: string): Promise<void>;
   enable(name: string): Promise<void>;
+  /** Makes it its app's default; the app's previous default stops being one. */
+  setDefault(name: string): Promise<void>;
 }

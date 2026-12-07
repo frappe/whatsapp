@@ -18,7 +18,11 @@ from whatsapp.whatsapp.flows.authoring import (
 	delete_flow,
 	save_flow,
 )
-from whatsapp.whatsapp.flows.builder_reads import get_flow_for_builder, get_flow_list
+from whatsapp.whatsapp.flows.builder_reads import (
+	get_flow_business_ids,
+	get_flow_for_builder,
+	get_flow_list,
+)
 from whatsapp.whatsapp.flows.flow_json_fixtures import LEAD_QUALIFICATION, load
 from whatsapp.whatsapp.flows.manage import publish_flow
 from whatsapp.whatsapp.flows.meta_fixtures import (
@@ -294,6 +298,17 @@ class IntegrationTestBuilderPermissions(AuthoringCase):
 
 		with self.set_user(_desk_user("no.flows@example.com")), self.assertRaises(frappe.PermissionError):
 			get_flow_for_builder(name)
+
+
+class IntegrationTestFlowBusinessIds(AuthoringCase):
+	def test_lists_each_business_that_has_a_flow_once(self):
+		business_id = frappe.db.get_value("WA Account", self.account, "business_id")
+		self.assertNotIn(business_id, get_flow_business_ids())
+
+		self.new_flow("Lead form")
+		self.new_flow("Survey")
+
+		self.assertEqual(get_flow_business_ids().count(business_id), 1)
 
 
 class IntegrationTestFlowEndpointMethods(IntegrationTestCase):

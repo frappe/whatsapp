@@ -66,9 +66,12 @@ class WhatsAppNotificationMixin:
 			)
 
 	def send_whatsapp_message(self, doc, context) -> None:
-		account = self.get("whatsapp_account") or frappe.db.get_single_value("WA Settings", "default_account")
+		# a template can only be sent from the account that owns it
+		account = self.get("whatsapp_account") or frappe.db.get_value(
+			"WA Template", self.get("whatsapp_template"), "whatsapp_account"
+		)
 		if not account:
-			frappe.throw(_("No WhatsApp Account set on the notification or in WhatsApp Settings"))
+			frappe.throw(_("No WhatsApp Account set on the notification or its template"))
 
 		numbers = {normalize_phone(number) for number in self.get_receiver_list(doc, context) if number}
 		if not numbers:

@@ -21,7 +21,8 @@ from whatsapp.whatsapp.api.utils import (
 )
 from whatsapp.whatsapp.doctype.wa_profile.wa_profile import (
 	get_or_create_profile,
-	resolve_profile_by_phone,
+	link_profile,
+	normalize_phone,
 )
 from whatsapp.whatsapp.flows.answers import FlowAnswers, response_outline
 from whatsapp.whatsapp.flows.outline import FlowOutline
@@ -59,7 +60,8 @@ MESSAGE_FIELDS = [
 
 @frappe.whitelist()
 def get_messages(references: str) -> list[dict]:
-	"""Return the WhatsApp Messages attached to the given reference documents.
+	"""Return the WhatsApp Messages of the given reference documents: those filed under
+	them, and every message of a conversation (WA Profile) linked to them.
 
 	`references` is a client-supplied JSON list of `[doctype, docname]` pairs, so every
 	pair is checked for existence and read permission first.
@@ -70,9 +72,9 @@ def get_messages(references: str) -> list[dict]:
 	if not pairs:
 		return []
 
-	messages = []
+	by_name = {}
 	for reference_doctype, reference_docname in pairs:
-		messages += frappe.get_all(
+		for message in frappe.get_all(
 			"WA Message",
 			filters={
 				"reference_doctype": reference_doctype,
@@ -80,8 +82,19 @@ def get_messages(references: str) -> list[dict]:
 			},
 			fields=MESSAGE_FIELDS,
 			order_by="creation asc, name asc",
-		)
+		):
+			by_name[message["name"]] = message
 
+	if profiles := _linked_profiles(pairs):
+		for message in frappe.get_all(
+			"WA Message",
+			filters={"to": ["in", profiles]},
+			fields=MESSAGE_FIELDS,
+			order_by="creation asc, name asc",
+		):
+			by_name.setdefault(message["name"], message)
+
+	messages = list(by_name.values())
 	for message in messages:
 		message["error_message"] = humanize_error_message(message.get("error_message"))
 
@@ -103,8 +116,12 @@ def send_message(
 	reply_to: str | None = None,
 	reference_doctype: str | None = None,
 	reference_docname: str | None = None,
+	account: str | None = None,
 ) -> str:
-	"""Send a text or media message and return the created WhatsApp Message's name."""
+	"""Send a text or media message and return the created WhatsApp Message's name.
+
+	A reply goes to the conversation of the message it quotes, whatever `to` and `account` say.
+	"""
 	run_access_guards()
 
 	if not (message or "").strip() and not attach:
@@ -116,7 +133,10 @@ def send_message(
 	# a message with no body and no media.
 	file_docname = _resolve_attachment(attach) if attach else None
 
-	profile_name = _resolve_recipient(to)
+	reply_target = _get_permitted_message(reply_to) if reply_to else None
+	profile_name = _resolve_conversation(
+		reply_target.to if reply_target else to, reference_doctype, reference_docname, account
+	)
 
 	doc = frappe.new_doc("WA Message")
 	doc.update(
@@ -130,8 +150,8 @@ def send_message(
 		}
 	)
 
-	if reply_to:
-		doc.context_message_id = _resolve_reply_context(reply_to)
+	if reply_target:
+		doc.context_message_id = _acknowledged_message_id(reply_target, _("reply to"))
 
 	if attach:
 		doc.attach = file_docname
@@ -189,6 +209,7 @@ def send_template(
 	to: str,
 	reference_doctype: str | None = None,
 	reference_docname: str | None = None,
+	account: str | None = None,
 ) -> str:
 	"""Send an approved template and return the created WhatsApp Message's name."""
 	run_access_guards()
@@ -197,7 +218,8 @@ def send_template(
 	_validate_template_for_reference(template, reference_doctype)
 	_validate_template_is_approved(template)
 
-	profile_name = _resolve_recipient(to)
+	profile_name = _resolve_conversation(to, reference_doctype, reference_docname, account)
+	_validate_template_account(template, profile_name)
 
 	doc = frappe.new_doc("WA Message")
 	doc.update(
@@ -227,6 +249,7 @@ def send_flow(
 	mode: str = "published",
 	reference_doctype: str | None = None,
 	reference_docname: str | None = None,
+	account: str | None = None,
 ) -> str:
 	"""Send an interactive Flow message and return the created WhatsApp Message's name.
 
@@ -240,7 +263,7 @@ def send_flow(
 	screen = interactive_flow_screen(flow, screen, mode)
 	action_data = parse_flow_data(data)
 
-	profile_name = _resolve_recipient(to)
+	profile_name = _resolve_conversation(to, reference_doctype, reference_docname, account)
 
 	doc = frappe.new_doc("WA Message")
 	doc.update(
@@ -260,6 +283,36 @@ def send_flow(
 
 	_submit(doc, f"Failed to send Flow {flow} to {profile_name}")
 	return doc.name
+
+
+@frappe.whitelist()
+def get_conversation(reference_doctype: str, reference_docname: str, to: str) -> dict:
+	"""Which account a send from this record to `to` goes out on.
+
+	`{"account": name}` when a linked conversation or the only serving account decides it.
+	Otherwise `{"account": None, "accounts": [...], "default": name or None, "can_set_default": bool}`:
+	the app's default is a preselection the user can still change.
+	"""
+	run_access_guards()
+	_validate_reference(reference_doctype, reference_docname)
+
+	accounts = frappe.get_all(
+		"WA Account",
+		filters=_serving_filters(reference_doctype),
+		fields=["name", "account_name", "display_phone_number", "profile_photo"],
+		order_by="creation asc",
+	)
+	names = [account.name for account in accounts]
+	if profile := _linked_conversation(to, reference_doctype, reference_docname, names):
+		return {"account": frappe.db.get_value("WA Profile", profile, "whatsapp_account")}
+	if len(accounts) == 1:
+		return {"account": accounts[0].name}
+	return {
+		"account": None,
+		"accounts": accounts,
+		"default": _default_account(names),
+		"can_set_default": bool(frappe.has_permission("WA Account", "write")),
+	}
 
 
 def _validate_references(references: str) -> list[tuple[str, str]]:
@@ -284,6 +337,17 @@ def _validate_references(references: str) -> list[tuple[str, str]]:
 		pairs.append((reference[0], reference[1]))
 
 	return list(dict.fromkeys(pairs))
+
+
+def _linked_profiles(pairs: list[tuple[str, str]]) -> list[str]:
+	profiles = []
+	for link_doctype, link_name in pairs:
+		profiles += frappe.get_all(
+			"Dynamic Link",
+			filters={"parenttype": "WA Profile", "link_doctype": link_doctype, "link_name": link_name},
+			pluck="parent",
+		)
+	return list(dict.fromkeys(profiles))
 
 
 def _validate_reference(reference_doctype: str, reference_docname: str) -> None:
@@ -491,11 +555,6 @@ def _acknowledged_message_id(target: Document, action: str) -> str:
 	return target.message_id
 
 
-def _resolve_reply_context(reply_to: str) -> str:
-	"""Return the WhatsApp message_id a reply should quote."""
-	return _acknowledged_message_id(_get_permitted_message(reply_to), _("reply to"))
-
-
 def _resolve_attachment(file_url: str) -> str:
 	"""Resolve a client-supplied file URL to the File docname the send path expects.
 
@@ -514,61 +573,121 @@ def _resolve_attachment(file_url: str) -> str:
 	return file_docname
 
 
-def _resolve_recipient(to: str) -> str:
-	profile_name = _resolve_to_profile(to, create_if_missing=True)
-	if not profile_name:
+def _resolve_conversation(
+	to: str, reference_doctype: str | None, reference_docname: str | None, account: str | None
+) -> str:
+	if not to:
+		frappe.throw(_("Recipient is required."))
+
+	if frappe.db.exists("WA Profile", to):
+		_validate_account(frappe.db.get_value("WA Profile", to, "whatsapp_account"), reference_doctype)
+		return to
+
+	serving = frappe.get_all("WA Account", filters=_serving_filters(reference_doctype), pluck="name")
+	if profile := _linked_conversation(to, reference_doctype, reference_docname, serving):
+		return profile
+
+	if account:
+		_validate_account(account, reference_doctype)
+	elif len(serving) == 1:
+		account = serving[0]
+	elif not (account := _default_account(serving)):
+		frappe.throw(_("Choose the WhatsApp number to send from."))
+
+	profile = get_or_create_profile(to, account)
+	if reference_doctype and reference_docname:
+		_check_can_join(profile)
+		link_profile(profile, reference_doctype, reference_docname)
+	return profile
+
+
+def _check_can_join(profile: str) -> None:
+	"""A record shows every message of its linked conversations, so linking a number's
+	conversation that is already on other records needs read access to one of them."""
+	records = [
+		link
+		for link in frappe.get_all(
+			"Dynamic Link",
+			filters={"parenttype": "WA Profile", "parent": profile},
+			fields=["link_doctype", "link_name"],
+		)
+		if frappe.db.exists(link.link_doctype, link.link_name)
+	]
+	if records and not any(
+		frappe.has_permission(link.link_doctype, "read", link.link_name) for link in records
+	):
 		frappe.throw(
-			_(
-				"Could not resolve recipient '{0}' to a WhatsApp Profile. "
-				"Please ensure a default WhatsApp account is configured."
-			).format(to)
+			_("This number is already in a WhatsApp conversation on a record you cannot open."),
+			frappe.PermissionError,
 		)
-	return profile_name
 
 
-def _get_default_whatsapp_account() -> str | None:
-	return frappe.db.get_single_value("WA Settings", "default_account")
-
-
-def _resolve_to_profile(to_value: str, create_if_missing: bool = False) -> str | None:
-	"""Resolve a WhatsApp Profile name or a phone number to a WhatsApp Profile name.
-
-	A phone number is looked up against the default account, and optionally created.
-	Returns None when it cannot be resolved.
-	"""
-	if not to_value:
+def _default_account(serving: list[str]) -> str | None:
+	if not serving:
 		return None
+	return frappe.db.get_value("WA Account", {"name": ["in", serving], "is_default": 1})
 
-	if frappe.db.exists("WA Profile", to_value):
-		return to_value
 
-	default_account = _get_default_whatsapp_account()
-	if not default_account:
-		return None
+def _serving_filters(reference_doctype: str | None) -> dict:
+	filters = {"disabled": 0}
+	if reference_doctype:
+		filters["app"] = _sending_app(reference_doctype)
+	return filters
 
-	profile_name = resolve_profile_by_phone(to_value, default_account)
-	if profile_name:
-		return profile_name
 
-	if not create_if_missing:
-		return None
+def _sending_app(reference_doctype: str) -> str:
+	"""An app that owns no account, such as frappe for ToDo, is served by the whatsapp app's accounts."""
+	app = frappe.db.get_value("Module Def", frappe.get_meta(reference_doctype).module, "app_name")
+	return app if app and frappe.db.exists("WA Account", {"app": app}) else "whatsapp"
 
-	try:
-		return get_or_create_profile(
-			phone_number=to_value,
-			account_name=default_account,
-			profile_name=to_value,
-			wa_id=to_value,
+
+def _validate_account(account: str, reference_doctype: str | None) -> None:
+	if frappe.get_cached_value("WA Account", account, "disabled"):
+		frappe.throw(_("WhatsApp account {0} is disabled.").format(account))
+	if reference_doctype and frappe.get_cached_value("WA Account", account, "app") != _sending_app(
+		reference_doctype
+	):
+		frappe.throw(
+			_("WhatsApp account {0} belongs to another app and cannot send from {1}.").format(
+				account, _(reference_doctype)
+			)
 		)
-	except Exception as e:
-		log(
-			"Error",
-			"Message",
-			f"Failed to resolve or create a WhatsApp Profile for {to_value}: {e}",
-			account=default_account,
-			traceback=frappe.get_traceback(),
-		)
+
+
+def _linked_conversation(
+	to: str, reference_doctype: str | None, reference_docname: str | None, accounts: list[str]
+) -> str | None:
+	if not (reference_doctype and reference_docname and accounts):
 		return None
+
+	linked = _linked_profiles([(reference_doctype, reference_docname)])
+	if not linked:
+		return None
+
+	profiles = frappe.get_all(
+		"WA Profile",
+		filters={
+			"name": ["in", linked],
+			"phone_number": normalize_phone(to),
+			"whatsapp_account": ["in", accounts],
+		},
+		pluck="name",
+	)
+	if not profiles:
+		return None
+
+	latest = frappe.db.get_value("WA Message", {"to": ["in", profiles]}, "to", order_by="creation desc")
+	return latest or profiles[0]
+
+
+def _validate_template_account(template: str, profile: str) -> None:
+	template_account = frappe.db.get_value("WA Template", template, "whatsapp_account")
+	if template_account and template_account != frappe.db.get_value(
+		"WA Profile", profile, "whatsapp_account"
+	):
+		frappe.throw(
+			_("Template {0} belongs to another WhatsApp account than this conversation.").format(template)
+		)
 
 
 def _validate_template_is_approved(template_name: str) -> None:

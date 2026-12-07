@@ -351,6 +351,41 @@ export interface CustomerServiceWindow {
   expiresAt: Date | null;
 }
 
+/** A number the app may send from, as `get_conversation` lists it. */
+export interface WhatsAppAccountOption {
+  /** the `WA Account` docname */
+  name: string;
+  account_name?: string;
+  display_phone_number?: string;
+  /** a private File URL; absent until Meta has returned one */
+  profile_photo?: string;
+}
+
+/**
+ * The setup screen for a first message when the app owns several numbers: one card per
+ * number. Emits `choose` with the account's docname; bind it to `MessagesController.chooseAccount`.
+ * With "Use this number by default" ticked it emits `set-default` first; bind it to
+ * `MessagesController.setDefaultAccount`.
+ */
+export interface AccountChooserProps {
+  /** `MessagesController.accounts` */
+  accounts: WhatsAppAccountOption[];
+  /** default "this contact" */
+  recipientName?: string;
+  /** default "Message {0} on WhatsApp"; `{0}` is the recipient's name */
+  titleLabel?: string;
+  /** default "Choose the number to send from. Replies come back to the same number." */
+  descriptionLabel?: string;
+  /** `MessagesController.defaultAccount`; its card carries a Default badge */
+  defaultAccount?: string | null;
+  /** `MessagesController.canSetDefault`; shows "Use this number by default" */
+  canSetDefault?: boolean;
+  /** default "Default" */
+  defaultLabel?: string;
+  /** default "Use this number by default" */
+  setDefaultLabel?: string;
+}
+
 /** Options for `useMessages()`. Each may be a plain value, a ref, or a getter. */
 export interface UseMessagesOptions {
   /** the conversation's scope; **the first pair is where a send attaches** */
@@ -392,6 +427,27 @@ export interface MessagesController {
   /** returns the reaction message's docname, or `null` on failure */
   react: (messageName: string, emoji: string) => Promise<string | null>;
 
+  // — the sending number —
+  /**
+   * The account a send goes out on: the conversation's, else the app's only one, else the one
+   * chosen with `chooseAccount`. `null` while undecided.
+   */
+  account: string | null;
+  /** the app's numbers to choose from; empty once the server has decided */
+  accounts: WhatsAppAccountOption[];
+  /** the number chosen for a first message; `null` when none is chosen or the server decides */
+  chosenAccount: WhatsAppAccountOption | null;
+  /** true while the record has no conversation and the app has numbers to choose from */
+  needsAccount: boolean;
+  chooseAccount: (name: string) => void;
+  /** go back to choosing; only meaningful before the first message */
+  clearAccount: () => void;
+  /** the app's default number; a first message starts on it, as if chosen */
+  defaultAccount: string | null;
+  /** whether the user may change the app's default number */
+  canSetDefault: boolean;
+  setDefaultAccount: (name: string) => Promise<void>;
+
   // — composing —
   /** the text being typed; also the caption of a media send */
   draft: string;
@@ -432,6 +488,8 @@ export interface UseTemplatesOptions {
   to?: MaybeRefOrGetter<string | undefined>;
   /** `frappe.get_all` filters that narrow the offering; they cannot widen it */
   filters?: MaybeRefOrGetter<Record<string, unknown> | undefined>;
+  /** the account a template goes out on, such as `MessagesController.account`; offers only its templates */
+  account?: MaybeRefOrGetter<string | null | undefined>;
 }
 
 /** Per-call overrides for {@link TemplatesController.sendTemplate}. */

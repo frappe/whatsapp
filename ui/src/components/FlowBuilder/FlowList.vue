@@ -33,7 +33,9 @@ const statusFilter = ref<WhatsAppFlowStatus[]>([]);
 const categoryFilter = ref<FlowCategory[]>([]);
 
 const rows = computed(() => {
-	const sorted = props.controller.rows.filter(matches).sort((a, b) => a.modified.localeCompare(b.modified));
+	const sorted = props.controller.rows
+		.filter(matches)
+		.sort((a, b) => a.modified.localeCompare(b.modified));
 	return direction.value === "asc" ? sorted : sorted.reverse();
 });
 
@@ -41,7 +43,10 @@ function matches(row: FlowListRow) {
 	const query = search.value.trim().toLowerCase();
 	if (query && !row.flow_name.toLowerCase().includes(query)) return false;
 	if (statusFilter.value.length && !statusFilter.value.includes(row.status)) return false;
-	return !categoryFilter.value.length || categoryFilter.value.some((c) => row.categories.includes(c));
+	return (
+		!categoryFilter.value.length ||
+		categoryFilter.value.some((c) => row.categories.includes(c))
+	);
 }
 
 function clearFilters() {
@@ -104,7 +109,7 @@ async function sync() {
 </script>
 
 <template>
-	<div class="flex flex-col gap-6 text-ink-gray-8">
+	<div class="flex flex-1 flex-col gap-6 text-ink-gray-8">
 		<div v-if="!hideHeader" class="flex items-start justify-between gap-4">
 			<div class="flex min-w-0 flex-col gap-1">
 				<h2 class="text-xl-semibold text-ink-gray-9">{{ chrome.listTitle }}</h2>
@@ -131,7 +136,11 @@ async function sync() {
 					<span class="lucide-search size-4 text-ink-gray-6" aria-hidden="true" />
 				</template>
 			</TextInput>
-			<FlowListFilter v-model:statuses="statusFilter" v-model:categories="categoryFilter" :chrome="chrome" />
+			<FlowListFilter
+				v-model:statuses="statusFilter"
+				v-model:categories="categoryFilter"
+				:chrome="chrome"
+			/>
 			<!-- Meta owns a Flow's status, so it moves only on a sync or a webhook. -->
 			<Button
 				v-if="canSync"
@@ -143,7 +152,10 @@ async function sync() {
 			/>
 		</div>
 
-		<div v-if="controller.error" class="flex flex-col items-center gap-3 py-16 text-center">
+		<div
+			v-if="controller.error"
+			class="my-auto flex flex-col items-center gap-3 py-16 text-center"
+		>
 			<p class="text-p-base text-ink-gray-7">
 				{{ chrome.listError }}: {{ serverErrorMessage(controller.error) }}
 			</p>

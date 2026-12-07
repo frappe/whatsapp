@@ -104,7 +104,7 @@ function askDelete(row: TemplateListRow) {
 </script>
 
 <template>
-	<div ref="root" class="flex flex-col gap-6 text-ink-gray-8">
+	<div ref="root" class="flex flex-1 flex-col gap-6 text-ink-gray-8">
 		<div v-if="state !== 'error' && state !== 'empty'" class="flex items-center gap-2">
 			<TextInput
 				v-model="search"
@@ -128,7 +128,10 @@ function askDelete(row: TemplateListRow) {
 			/>
 		</div>
 
-		<div v-if="state === 'error'" class="flex flex-col items-center gap-3 py-16 text-center">
+		<div
+			v-if="state === 'error'"
+			class="my-auto flex flex-col items-center gap-3 py-16 text-center"
+		>
 			<p class="text-p-base text-ink-gray-7">
 				{{ __("Couldn't load templates") }}: {{ serverErrorMessage(controller.error) }}
 			</p>

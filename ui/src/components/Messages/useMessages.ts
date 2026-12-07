@@ -6,7 +6,7 @@ import {
   toValue,
   watch,
 } from "vue";
-import { createResource, dayjs, dayjsLocal, getConfig } from "frappe-ui";
+import { call, createResource, dayjs, dayjsLocal, getConfig } from "frappe-ui";
 import { getSocketInstance, subscribeToDoc } from "@framework/ui";
 import type {
   CustomerServiceWindow,
@@ -15,11 +15,13 @@ import type {
   MessagesController,
   SendMessagePayload,
   UseMessagesOptions,
+  WhatsAppAccountOption,
   WhatsAppContentType,
   WhatsAppMessage,
 } from "./types";
 
 const API = "whatsapp.whatsapp.api.messages";
+const ACCOUNT_API = "whatsapp.whatsapp.doctype.wa_account.wa_account";
 const CUSTOMER_SERVICE_WINDOW_HOURS = 24;
 
 // Only the prefix matters: `contentTypeFromMime` picks the renderer from it.
@@ -58,6 +60,27 @@ export function useMessages(options: UseMessagesOptions): MessagesController {
     // The endpoint annotates `references` as `str` and the app validates whitelisted
     // arguments against those annotations, so a raw array is rejected before it runs.
     makeParams: () => ({ references: JSON.stringify(references()) }),
+  });
+
+  const conversation = createResource({
+    url: `${API}.get_conversation`,
+    makeParams: () => {
+      const [referenceDoctype, referenceDocname] = references()[0] ?? [];
+      return { reference_doctype: referenceDoctype, reference_docname: referenceDocname, to: recipient() };
+    },
+  });
+  const chosen = ref<string | null>(null);
+  const decidedAccount = computed<string | null>(() => conversation.data?.account ?? null);
+  const accounts = computed<WhatsAppAccountOption[]>(() => conversation.data?.accounts ?? []);
+  const chosenAccount = computed<WhatsAppAccountOption | null>(
+    () => (!decidedAccount.value && accounts.value.find((a) => a.name === chosen.value)) || null
+  );
+  const account = computed<string | null>(() => decidedAccount.value ?? chosenAccount.value?.name ?? null);
+  const needsAccount = computed<boolean>(() => !account.value && accounts.value.length > 0);
+  const defaultAccount = computed<string | null>(() => conversation.data?.default ?? null);
+  const canSetDefault = computed<boolean>(() => Boolean(conversation.data?.can_set_default));
+  watch(defaultAccount, (name) => {
+    if (name) chosen.value = name;
   });
 
   const sendResource = createResource({ url: `${API}.send_message` });
@@ -106,6 +129,7 @@ export function useMessages(options: UseMessagesOptions): MessagesController {
     () =>
       guardError.value ??
       list.error ??
+      conversation.error ??
       sendResource.error ??
       reactResource.error
   );
@@ -113,10 +137,31 @@ export function useMessages(options: UseMessagesOptions): MessagesController {
   async function reload() {
     if (!enabled()) return;
     try {
-      await list.reload();
+      await Promise.all([list.reload(), decidedAccount.value ? null : reloadConversation()]);
     } catch {
       // reported through `error`
     }
+  }
+
+  function reloadConversation() {
+    if (!references()[0] || !recipient()) {
+      conversation.data = null;
+      return null;
+    }
+    return conversation.reload();
+  }
+
+  function chooseAccount(name: string) {
+    chosen.value = name;
+  }
+
+  function clearAccount() {
+    chosen.value = null;
+  }
+
+  async function setDefaultAccount(name: string) {
+    await call(`${ACCOUNT_API}.set_default_account`, { account: name });
+    await reloadConversation();
   }
 
   function setDraft(text: string) {
@@ -205,6 +250,7 @@ export function useMessages(options: UseMessagesOptions): MessagesController {
         attach: payload.attach,
         content_type: payload.contentType,
         reply_to: payload.replyTo,
+        account: chosenAccount.value?.name,
         reference_doctype: referenceDoctype,
         reference_docname: referenceDocname,
       })
@@ -284,7 +330,16 @@ export function useMessages(options: UseMessagesOptions): MessagesController {
 
   // A stable key, so a getter that rebuilds an equal array does not refetch on every tick.
   const referencesKey = computed(() => JSON.stringify(references()));
-  watch([referencesKey, enabled], () => reload(), { immediate: true });
+  // Another record or number is another conversation, so its number is decided afresh.
+  watch(
+    [referencesKey, recipient, enabled],
+    () => {
+      chosen.value = null;
+      conversation.data = null;
+      reload();
+    },
+    { immediate: true }
+  );
 
   const socket = getSocketInstance();
   if (socket) {
@@ -353,6 +408,15 @@ export function useMessages(options: UseMessagesOptions): MessagesController {
     reload,
     send,
     react,
+    account,
+    accounts,
+    chosenAccount,
+    needsAccount,
+    chooseAccount,
+    clearAccount,
+    defaultAccount,
+    canSetDefault,
+    setDefaultAccount,
     draft,
     pendingMedia,
     pendingType,

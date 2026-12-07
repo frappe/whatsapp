@@ -200,12 +200,9 @@ class IntegrationTestFlowResponseMatching(FlowResponseCase):
 		self.assertEqual((response.reply_to_message, response.flow), (None, None))
 		self.assertNotEqual(response.reference_doctype, "User")
 
-	def test_an_unmatched_response_goes_through_append_actions_and_still_fires_its_event(self):
+	def test_an_unmatched_response_goes_through_append_to_and_still_fires_its_event(self):
 		account = frappe.get_doc("WA Account", self.account)
-		account.append(
-			"append_actions",
-			{"trigger_on": "Incoming", "append_to": "ToDo", "message_field": "description"},
-		)
+		account.update({"append_to": "ToDo", "message_field": "description"})
 		account.save()
 		events = []
 		with patch.object(
@@ -216,15 +213,13 @@ class IntegrationTestFlowResponseMatching(FlowResponseCase):
 		):
 			response = self.respond(RATING)
 
-		self.assertEqual(response.reference_doctype, "ToDo")
 		self.assertEqual(response.message, "Form submitted")
-		self.assertEqual(
-			frappe.db.get_value("ToDo", response.reference_docname, "description"), "Form submitted"
-		)
+		[link] = frappe.get_doc("WA Profile", response.to).links
+		self.assertEqual(link.link_doctype, "ToDo")
+		self.assertEqual(frappe.db.get_value("ToDo", link.link_name, "description"), "Form submitted")
 		self.assertIn("on_flow_response", events)
-		answers = self.answers_of(response, ["ToDo", response.reference_docname])
 		self.assertEqual(
-			answers,
+			self.answers_of(response, ["ToDo", link.link_name]),
 			[
 				{"key": "rating", "label": "rating", "value": "5", "masked": False},
 				{"key": "comment", "label": "comment", "value": "Great", "masked": False},

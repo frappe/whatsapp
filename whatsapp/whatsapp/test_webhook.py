@@ -10,6 +10,7 @@ from frappe.tests import IntegrationTestCase
 from whatsapp.whatsapp.doctype.wa_profile.wa_profile import get_or_create_profile
 from whatsapp.whatsapp.webhook import (
 	_create_incoming_message,
+	_handle_messages,
 	_handle_template_status,
 	_update_message_status,
 	handler,
@@ -31,6 +32,7 @@ class TestWebhookNotifications(IntegrationTestCase):
 		uid = frappe.generate_hash(length=6)
 		doc = frappe.get_doc(
 			doctype="WA Account",
+			app="whatsapp",
 			account_name=f"_Test Wh Acc {uid}",
 			status="Active",
 			phone_id=f"phone_{uid}",
@@ -152,17 +154,14 @@ class TestWebhookNotifications(IntegrationTestCase):
 		self.assertEqual(docstatus, 1)
 
 	def test_repeated_messages_from_one_sender_share_one_record(self):
-		"""A conversation opens one record through the append action; replies attach to it."""
-		acc = self._make_account()
-		account = frappe.get_doc("WA Account", acc)
-		account.append(
-			"append_actions",
+		"""A conversation opens one record through `append_to`; replies are not filed under it."""
+		account = frappe.get_doc("WA Account", self._make_account())
+		account.update(
 			{
 				"append_to": "Print Heading",
-				"trigger_on": "Incoming",
 				"sender_field": "description",
 				"sender_name_field": "print_heading",
-			},
+			}
 		)
 		account.save()
 		sender = f"Repeat Sender {frappe.generate_hash(length=6)}"
@@ -176,27 +175,51 @@ class TestWebhookNotifications(IntegrationTestCase):
 					"type": "text",
 					"text": {"body": f"message {index}"},
 				},
-				acc,
+				account.name,
 				contact_profile={"name": sender},
 			)
 
 		created = frappe.get_all("Print Heading", filters={"print_heading": sender}, pluck="name")
 		self.assertEqual(len(created), 1)
 		self.assertEqual(frappe.db.get_value("Print Heading", created[0], "description"), "+14155552673")
+		profile = frappe.db.get_value("WA Message", {"message_id": "wa_msg_repeat_0"}, "to")
+		links = frappe.get_doc("WA Profile", profile).links
+		self.assertEqual(
+			[(link.link_doctype, link.link_name) for link in links], [("Print Heading", created[0])]
+		)
 		references = frappe.get_all(
 			"WA Message",
 			filters={"message_id": ("like", "wa_msg_repeat_%")},
 			pluck="reference_docname",
 		)
-		self.assertEqual(references, [created[0]] * 3)
+		self.assertEqual(references, [None] * 3)
+
+	def test_unknown_phone_number_id_stores_nothing_and_logs_an_error(self):
+		phone_number_id = f"unknown_{frappe.generate_hash(length=8)}"
+		message_id = f"wa_msg_{phone_number_id}"
+		self._make_account()
+
+		_handle_messages(
+			{
+				"metadata": {"phone_number_id": phone_number_id},
+				"messages": [
+					{"from": "14155552675", "id": message_id, "type": "text", "text": {"body": "hi"}}
+				],
+			}
+		)
+
+		self.assertFalse(frappe.db.exists("WA Message", {"message_id": message_id}))
+		self.assertTrue(
+			frappe.db.exists(
+				"WA Log",
+				{"level": "Error", "event_type": "Webhook", "message": ("like", f"%{phone_number_id}%")},
+			)
+		)
 
 	@patch("whatsapp.whatsapp.api.whatsapp.WhatsApp.mark_as_read")
 	def test_disabled_account_stores_incoming_without_acting_on_it(self, mock_mark_read):
 		account = frappe.get_doc("WA Account", self._make_account())
-		account.append(
-			"append_actions",
-			{"append_to": "Print Heading", "trigger_on": "Incoming", "sender_name_field": "print_heading"},
-		)
+		account.update({"append_to": "Print Heading", "sender_name_field": "print_heading"})
 		account.auto_read_receipts = 1
 		account.disabled = 1
 		account.save()

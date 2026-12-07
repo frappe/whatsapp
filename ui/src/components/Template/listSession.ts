@@ -9,6 +9,8 @@ export class TemplateListSession {
   loaded = false;
   error: unknown = null;
   syncing = false;
+  /** Only these accounts' templates are listed and synced; null lists every account's. */
+  accounts: string[] | null = null;
   /** From the last unfiltered load, so filtering or searching does not add or drop the Account column. */
   multipleAccounts = false;
   private latest = 0;
@@ -37,7 +39,8 @@ export class TemplateListSession {
     this.loading = true;
     this.error = null;
     try {
-      const rows = await this.api.list(this.filters, this.search);
+      const scope: TemplateFilters = this.accounts ? [["whatsapp_account", "in", this.accounts]] : [];
+      const rows = await this.api.list([...this.filters, ...scope], this.search);
       if (request !== this.latest) return;
       this.rows = rows;
       this.loaded = true;
@@ -58,7 +61,9 @@ export class TemplateListSession {
   async sync(): Promise<TemplateSyncResult> {
     this.syncing = true;
     try {
-      const accounts = await this.api.accounts();
+      const accounts = (await this.api.accounts()).filter(
+        (account) => !this.accounts || this.accounts.includes(account.name)
+      );
       const result = { accounts: accounts.length, created: 0, updated: 0 };
       for (const account of accounts) {
         const counts = await this.api.sync(account.name);

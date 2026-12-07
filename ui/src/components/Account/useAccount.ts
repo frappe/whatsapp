@@ -3,7 +3,6 @@ import { call } from "frappe-ui";
 import {
   MAPPING_SLOTS,
   type AccountController,
-  type AppendAction,
   type FieldOption,
   type MappingSlot,
   type UseAccountOptions,
@@ -24,14 +23,9 @@ export function emptyAccount(defaults: Partial<WhatsAppAccount> = {}): WhatsAppA
     status: "Active",
     auto_read_receipts: 0,
     disabled: 0,
-    append_actions: [],
     // copied, so editing a new account never edits the host's defaults
     ...JSON.parse(JSON.stringify(defaults)),
   };
-}
-
-export function emptyAppendAction(): AppendAction {
-  return { append_to: "", trigger_on: "Incoming" };
 }
 
 export function useAccount(options: UseAccountOptions = {}): AccountController {
@@ -48,8 +42,13 @@ export function useAccount(options: UseAccountOptions = {}): AccountController {
   const subscribedOnSave = ref<WebhookState | null>(null);
 
   const managedDoctypes = ref<string[]>([]);
-  call<string[]>(`${ACCOUNT_API}.get_managed_append_doctypes`).then(
-    (doctypes) => (managedDoctypes.value = doctypes)
+  watch(
+    () => doc.value.app,
+    (app) =>
+      call<string[]>(`${ACCOUNT_API}.get_managed_append_doctypes`, app ? { app } : {}).then(
+        (doctypes) => (managedDoctypes.value = doctypes)
+      ),
+    { immediate: true }
   );
 
   const fieldOptions = reactive(new Map<string, FieldOption[]>());
@@ -94,9 +93,8 @@ export function useAccount(options: UseAccountOptions = {}): AccountController {
     loadedJson.value = JSON.stringify(account);
   }
 
-  function loadRowOptions(account: WhatsAppAccount) {
-    const doctypes = new Set(account.append_actions.map((row) => row.append_to).filter(Boolean));
-    return Promise.all([...doctypes].map(loadOptions));
+  function loadAppendToOptions(account: WhatsAppAccount) {
+    return account.append_to ? loadOptions(account.append_to) : Promise.resolve();
   }
 
   async function reload() {
@@ -112,7 +110,7 @@ export function useAccount(options: UseAccountOptions = {}): AccountController {
       // A slower load for a name the host has since moved on from must not win.
       if (docName.value !== name) return;
       adopt(account);
-      await loadRowOptions(account);
+      await loadAppendToOptions(account);
     } catch (e) {
       if (docName.value === name) error.value = e;
     } finally {
@@ -136,7 +134,7 @@ export function useAccount(options: UseAccountOptions = {}): AccountController {
       docName.value = saved.name!;
       // Adopted in place of a reload, so the form stays on screen and only Save shows the wait.
       adopt(withoutNulls(saved));
-      await loadRowOptions(doc.value);
+      await loadAppendToOptions(doc.value);
       if (subscribe && doc.value.business_id) await ensureWebhook();
       return docName.value;
     } catch (e) {
@@ -178,10 +176,10 @@ export function useAccount(options: UseAccountOptions = {}): AccountController {
     }
   }
 
-  async function setAppendTo(row: AppendAction, doctype: string | null) {
-    row.append_to = doctype ?? "";
-    for (const slot of MAPPING_SLOTS) row[slot] = "";
-    if (row.append_to) await loadOptions(row.append_to);
+  async function setAppendTo(doctype: string | null) {
+    doc.value.append_to = doctype ?? "";
+    for (const slot of MAPPING_SLOTS) doc.value[slot] = "";
+    if (doc.value.append_to) await loadOptions(doc.value.append_to);
   }
 
   watch(

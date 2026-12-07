@@ -79,31 +79,20 @@ frappe.ui.form.on("WA Account", {
 	},
 
 	setup: function (frm) {
-		// set here rather than on refresh: a grid control keeps the get_query it was
-		// created with, and the first rows render before any refresh handler runs
-		frm.set_query("append_to", "append_actions", () => ({
-			filters: { istable: 0, issingle: 0 },
-		}));
+		frm.set_query("append_to", () => ({ filters: { istable: 0, issingle: 0 } }));
 		for (const fieldname of MAPPING_FIELDS) {
-			frm.set_query(fieldname, "append_actions", (doc, cdt, cdn) => ({
+			frm.set_query(fieldname, () => ({
 				query: "whatsapp.whatsapp.doctype.wa_account.wa_account.get_append_field_options",
-				params: {
-					target_doctype: locals[cdt][cdn].append_to || "",
-					slot: fieldname,
-				},
+				params: { target_doctype: frm.doc.append_to || "", slot: fieldname },
 			}));
 		}
 	},
-});
 
-frappe.ui.form.on("WA Account Append", {
-	append_to: function (frm, cdt, cdn) {
+	append_to: function (frm) {
 		// the mapped fieldnames belong to the doctype that was just replaced
-		const cleared = {};
 		for (const fieldname of MAPPING_FIELDS) {
-			cleared[fieldname] = "";
+			frm.set_value(fieldname, "");
 		}
-		frappe.model.set_value(cdt, cdn, cleared);
 	},
 });
 

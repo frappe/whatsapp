@@ -8,17 +8,26 @@
   "engine": "InnoDB",
   "field_order": [
     "account_name",
+    "app",
+    "is_default",
     "status",
     "app_id",
     "column_break_pwlz",
     "business_id",
     "phone_id",
+    "display_phone_number",
     "access_token",
+    "profile_photo",
     "read_receipts_sb",
     "auto_read_receipts",
     "disabled",
-    "append_actions_section",
-    "append_actions"
+    "append_action_section",
+    "append_to",
+    "sender_field",
+    "message_field",
+    "column_break_append_action",
+    "sender_name_field",
+    "timestamp_field"
   ],
   "fields": [
     {
@@ -26,6 +35,24 @@
       "fieldtype": "Data",
       "label": "Account name",
       "unique": 1
+    },
+    {
+      "description": "The installed app that sends and receives with this number",
+      "fieldname": "app",
+      "fieldtype": "Data",
+      "in_list_view": 1,
+      "in_standard_filter": 1,
+      "label": "App",
+      "reqd": 1,
+      "set_only_once": 1
+    },
+    {
+      "default": "0",
+      "depends_on": "eval:!doc.disabled",
+      "description": "A first message from this app goes out on this number unless the user picks another",
+      "fieldname": "is_default",
+      "fieldtype": "Check",
+      "label": "Default"
     },
     {
       "default": "Active",
@@ -52,13 +79,28 @@
     {
       "fieldname": "phone_id",
       "fieldtype": "Data",
-      "label": "Phone ID"
+      "label": "Phone ID",
+      "reqd": 1,
+      "unique": 1
+    },
+    {
+      "fieldname": "display_phone_number",
+      "fieldtype": "Data",
+      "label": "Display phone number",
+      "read_only": 1
     },
     {
       "fieldname": "access_token",
       "fieldtype": "Password",
       "label": "Access token",
       "length": 500
+    },
+    {
+      "fieldname": "profile_photo",
+      "fieldtype": "Attach Image",
+      "hidden": 1,
+      "label": "Profile photo",
+      "read_only": 1
     },
     {
       "fieldname": "read_receipts_sb",
@@ -78,19 +120,56 @@
       "label": "Disabled"
     },
     {
-      "fieldname": "append_actions_section",
+      "fieldname": "append_action_section",
       "fieldtype": "Section Break",
-      "label": "Append Actions"
+      "label": "Append action"
     },
     {
-      "description": "Auto-create documents in linked DocTypes when messages are received or sent",
-      "fieldname": "append_actions",
-      "fieldtype": "Table",
-      "label": "Append Actions",
-      "options": "WA Account Append"
+      "description": "Append messages from a new number to the record of this DocType with that number, or to a new one",
+      "fieldname": "append_to",
+      "fieldtype": "Link",
+      "label": "Append To",
+      "options": "DocType"
+    },
+    {
+      "depends_on": "append_to",
+      "description": "Stores the contact phone number",
+      "fieldname": "sender_field",
+      "fieldtype": "Autocomplete",
+      "label": "Phone Number",
+      "show_description_on_click": 1
+    },
+    {
+      "depends_on": "append_to",
+      "description": "Stores the message text",
+      "fieldname": "message_field",
+      "fieldtype": "Autocomplete",
+      "label": "Message Text",
+      "show_description_on_click": 1
+    },
+    {
+      "fieldname": "column_break_append_action",
+      "fieldtype": "Column Break"
+    },
+    {
+      "depends_on": "append_to",
+      "description": "Stores the WhatsApp profile name",
+      "fieldname": "sender_name_field",
+      "fieldtype": "Autocomplete",
+      "label": "Contact Name",
+      "show_description_on_click": 1
+    },
+    {
+      "depends_on": "append_to",
+      "description": "Stores when the message was sent in a Date or Datetime field",
+      "fieldname": "timestamp_field",
+      "fieldtype": "Autocomplete",
+      "label": "Message Time",
+      "show_description_on_click": 1
     }
   ],
   "grid_page_length": 50,
+  "image_field": "profile_photo",
   "index_web_pages_for_search": 1,
   "links": [
     {
@@ -114,7 +193,7 @@
       "link_fieldname": "account"
     }
   ],
-  "modified": "2026-11-30 12:00:00.000000",
+  "modified": "2026-12-07 12:00:00.000000",
   "modified_by": "Administrator",
   "module": "WhatsApp",
   "name": "WA Account",

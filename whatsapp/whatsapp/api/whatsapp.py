@@ -167,6 +167,16 @@ class WhatsApp:
 	def unsubscribe_app(self) -> dict:
 		return self._request("DELETE", f"{self.business_id}/subscribed_apps")
 
+	def get_phone_number(self) -> dict:
+		return self._request("GET", self.phone_number_id, params={"fields": "display_phone_number"})
+
+	def get_business_profile(self) -> dict:
+		return self._request(
+			"GET",
+			f"{self.phone_number_id}/whatsapp_business_profile",
+			params={"fields": "profile_picture_url"},
+		)
+
 	def send_message(self, payload):
 		payload.setdefault("messaging_product", "whatsapp")
 		return self._request("POST", f"{self.phone_number_id}/messages", json=payload)

@@ -45,6 +45,7 @@ class IntegrationTestNotificationChannel(IntegrationTestCase):
 		return (
 			frappe.get_doc(
 				doctype="WA Account",
+				app="whatsapp",
 				account_name=f"_Test Notif Account {uid}",
 				status="Active",
 				phone_id=f"phone_{uid}",
@@ -111,7 +112,15 @@ class IntegrationTestNotificationChannel(IntegrationTestCase):
 		return frappe.get_all(
 			"WA Message",
 			filters={"reference_doctype": "ToDo", "reference_docname": todo},
-			fields=["name", "to", "status", "is_template", "whatsapp_template", "template_body_parameters"],
+			fields=[
+				"name",
+				"to",
+				"status",
+				"is_template",
+				"whatsapp_template",
+				"template_body_parameters",
+				"whatsapp_account",
+			],
 		)
 
 	# -------------------------------------------------------------------------
@@ -195,17 +204,18 @@ class IntegrationTestNotificationChannel(IntegrationTestCase):
 		self.assertEqual(body, {"description": "Renew the domain"})
 
 	@patch("whatsapp.whatsapp.api.whatsapp.WhatsApp.send_message")
-	def test_account_falls_back_to_default_when_blank(self, mock_send):
-		mock_send.return_value = {"messages": [{"id": "wamid.default_account"}]}
+	def test_account_falls_back_to_the_templates_when_blank(self, mock_send):
+		mock_send.return_value = {"messages": [{"id": "wamid.template_account"}]}
 		self._set_admin_mobile()
 		account = self._make_account()
-		frappe.db.set_single_value("WA Settings", "default_account", account)
 		template = self._make_template(account)
 		self._make_notification(whatsapp_template=template)
 
 		todo = self._make_todo()
 
-		self.assertEqual(len(self._messages_for(todo)), 1)
+		messages = self._messages_for(todo)
+		self.assertEqual(len(messages), 1)
+		self.assertEqual(messages[0].whatsapp_account, account)
 
 	@patch("whatsapp.whatsapp.api.whatsapp.WhatsApp.send_message")
 	def test_differently_formatted_numbers_collapse_to_one_profile(self, mock_send):
