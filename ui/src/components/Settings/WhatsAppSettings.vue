@@ -10,6 +10,7 @@ import { Badge, Button, LoadingIndicator, Tabs, call, dialog, toast } from "frap
 import { translate as __ } from "@framework/ui/utils/translate";
 import AccountList from "../Account/AccountList.vue";
 import ListEmptyState from "../common/ListEmptyState.vue";
+import WhatsAppIcon from "../common/WhatsAppIcon.vue";
 import { useAccountList } from "../Account/useAccountList";
 import type { AccountController, WhatsAppAccount } from "../Account/types";
 import FlowList from "../FlowBuilder/FlowList.vue";
@@ -340,10 +341,12 @@ defineExpose({ tab, view, title, saving, back, save, discard, newTemplate });
 			<div v-else-if="screen === 'setup'" class="flex min-h-0 flex-1 overflow-auto">
 				<ListEmptyState
 					class="m-auto max-w-sm"
-					icon="lucide-message-circle"
 					:title="setupCopy.title"
 					:description="setupCopy.description"
 				>
+					<template #icon>
+						<WhatsAppIcon class="size-6 text-ink-gray-6" />
+					</template>
 					<template v-if="primary && !actionsTarget" #default>
 						<Button
 							variant="solid"
