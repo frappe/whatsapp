@@ -195,9 +195,11 @@ def get_append_field_options(target_doctype: str = "", slot: str = "", txt: str 
 
 
 @frappe.whitelist()
-def get_managed_append_doctypes() -> list[str]:
+def get_managed_append_doctypes(app: str | None = None) -> list[str]:
+	"""Doctypes other apps create records for themselves; `app`'s own stay choosable in its account form."""
 	frappe.has_permission("WA Account", "read", throw=True)
-	return get_managed_doctypes()
+	own = frappe.get_hooks("whatsapp_managed_doctypes", app_name=app) if app else []
+	return [doctype for doctype in get_managed_doctypes() if doctype not in own]
 
 
 @frappe.whitelist()

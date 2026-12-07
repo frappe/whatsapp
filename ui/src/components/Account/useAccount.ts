@@ -42,8 +42,13 @@ export function useAccount(options: UseAccountOptions = {}): AccountController {
   const subscribedOnSave = ref<WebhookState | null>(null);
 
   const managedDoctypes = ref<string[]>([]);
-  call<string[]>(`${ACCOUNT_API}.get_managed_append_doctypes`).then(
-    (doctypes) => (managedDoctypes.value = doctypes)
+  watch(
+    () => doc.value.app,
+    (app) =>
+      call<string[]>(`${ACCOUNT_API}.get_managed_append_doctypes`, app ? { app } : {}).then(
+        (doctypes) => (managedDoctypes.value = doctypes)
+      ),
+    { immediate: true }
   );
 
   const fieldOptions = reactive(new Map<string, FieldOption[]>());

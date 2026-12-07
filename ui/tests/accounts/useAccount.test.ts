@@ -170,6 +170,16 @@ describe("useAccount: saving", () => {
 });
 
 describe("useAccount: append action", () => {
+  it("keeps the account's own app's managed doctypes choosable", async () => {
+    site({
+      "frappe.client.get": () => account({ app: "crm" }),
+      [`${API}.get_managed_append_doctypes`]: ({ app }) => (app === "crm" ? ["HD Ticket"] : ["CRM Lead", "HD Ticket"]),
+    });
+    const controller = await loaded();
+
+    expect(controller.managedDoctypes).toEqual(["HD Ticket"]);
+  });
+
   it("clears the mappings and loads the options of a new append-to doctype", async () => {
     site({
       "frappe.client.get": () => account({ append_to: "ToDo", sender_field: "description" }),

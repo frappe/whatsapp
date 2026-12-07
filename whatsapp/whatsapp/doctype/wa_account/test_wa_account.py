@@ -13,6 +13,7 @@ from whatsapp.whatsapp.doctype.wa_account.wa_account import (
 	ensure_webhook_subscription,
 	get_account_usage,
 	get_append_field_options,
+	get_managed_append_doctypes,
 	get_settings_permissions,
 	refresh_all_profiles,
 	set_default_account,
@@ -508,6 +509,19 @@ class IntegrationTestWAAccount(IntegrationTestCase):
 		with patch("frappe.get_hooks", side_effect=hooks):
 			self.assertRaises(frappe.PermissionError, get_settings_permissions)
 			self.assertRaises(frappe.PermissionError, get_account_usage, account.name)
+
+	def test_an_apps_own_managed_doctypes_stay_choosable_in_its_account_form(self):
+		managed = {"crm": ["CRM Lead", "CRM Deal"], "helpdesk": ["HD Ticket"]}
+		get_hooks = frappe.get_hooks
+
+		def hooks(name, *args, app_name=None, **kwargs):
+			if name != "whatsapp_managed_doctypes":
+				return get_hooks(name, *args, app_name=app_name, **kwargs)
+			return managed.get(app_name, []) if app_name else [d for ds in managed.values() for d in ds]
+
+		with patch("frappe.get_hooks", side_effect=hooks):
+			self.assertEqual(get_managed_append_doctypes(), ["CRM Lead", "CRM Deal", "HD Ticket"])
+			self.assertEqual(get_managed_append_doctypes("crm"), ["HD Ticket"])
 
 
 def _deny():

@@ -86,9 +86,9 @@ export interface AccountController {
   /** Options for one slot on one doctype; empty until loaded. */
   optionsFor(doctype: string | undefined, slot: MappingSlot): FieldOption[];
   /**
-   * Append-to doctypes the installed host apps create records for themselves (their
-   * `whatsapp_managed_doctypes` hook). The host's own settings choose them, so the append action
-   * does not offer them.
+   * Append-to doctypes other host apps create records for themselves (their
+   * `whatsapp_managed_doctypes` hook), which the append action does not offer. The account's
+   * own app's doctypes stay choosable.
    */
   managedDoctypes: string[];
   /** Meta's subscription state, null until checked; a save that changes the credentials fills it too. */

@@ -345,8 +345,8 @@ value as "delete the stored token".
 
 A host that creates records for some doctypes itself (CRM its leads and deals, Helpdesk its
 tickets) lists them in its `hooks.py` (see [Managed doctypes](#managed-doctypes)). Append action
-does not offer those doctypes (`controller.managedDoctypes`); the host chooses them in its own
-control, which sets `controller.doc.append_to`.
+offers an account only its own app's managed doctypes, not another app's
+(`controller.managedDoctypes`). A host may also set `controller.doc.append_to` from its own control.
 
 The host draws that control in the `settings` slot (scoped with `doc`), rendered as further
 fields of the Settings section, under Auto Send Read Receipts. The slot adds no margin or gap, so
