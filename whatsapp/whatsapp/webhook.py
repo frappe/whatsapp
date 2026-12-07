@@ -16,7 +16,7 @@ from werkzeug.wrappers import Response
 from whatsapp.whatsapp.api.utils import log, normalize_template_status
 from whatsapp.whatsapp.doctype.wa_message.wa_message import (
 	_get_whatsapp_client,
-	process_append_actions,
+	process_append_to,
 )
 from whatsapp.whatsapp.doctype.wa_profile.wa_profile import (
 	get_or_create_profile,
@@ -116,14 +116,10 @@ def _handle_messages(value: dict) -> None:
 
 	account_name = frappe.db.get_value("WA Account", {"phone_id": phone_number_id}, "name")
 	if not account_name:
-		default_account = frappe.db.get_single_value("WA Settings", "default_account")
-		if default_account:
-			account_name = default_account
-		else:
-			msg = f"No account found for phone_number_id={phone_number_id} and no default account set"
-			log("Error", "Webhook", msg, response_data=value)
-			frappe.log_error(title="WhatsApp Webhook", message=msg)
-			return
+		msg = f"No WhatsApp account has phone_number_id={phone_number_id}"
+		log("Error", "Webhook", msg, response_data=value)
+		frappe.log_error(title="WhatsApp Webhook", message=msg)
+		return
 
 	contacts = value.get("contacts", [])
 	contact_profile = contacts[0].get("profile", {}) if contacts else {}
@@ -231,7 +227,7 @@ def _create_incoming_message(msg: dict, account_name: str, contact_profile: dict
 	doc.submit()
 	account_doc = frappe.get_cached_doc("WA Account", account_name)
 	if not account_doc.disabled:
-		process_append_actions(doc, trigger_on="Incoming")
+		process_append_to(doc)
 		doc.run_notifications("on_receive")
 
 	if not account_doc.disabled and account_doc.get("auto_read_receipts") and doc.get("message_id"):

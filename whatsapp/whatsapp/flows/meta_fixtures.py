@@ -191,6 +191,7 @@ def make_account(business_id: str | None = None, disabled: int = 0) -> str:
 	return (
 		frappe.get_doc(
 			doctype="WA Account",
+			app="whatsapp",
 			account_name=f"_Test Flow Acc {uid}",
 			disabled=disabled,
 			phone_id=f"phone_{uid}",

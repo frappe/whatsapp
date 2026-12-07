@@ -22,6 +22,7 @@ export function useTemplates(
   const referenceDocname = () => toValue(options.referenceDocname) ?? "";
   const recipient = () => toValue(options.to) ?? "";
   const filters = () => toValue(options.filters);
+  const account = () => toValue(options.account) || undefined;
 
   // Failures a resource cannot hold: the guards applied before calling one.
   const guardError = ref<unknown>(null);
@@ -32,6 +33,7 @@ export function useTemplates(
       reference_doctype: referenceDoctype(),
       reference_docname: referenceDocname() || undefined,
       filters: filters(),
+      account: account(),
     }),
   });
 
@@ -79,6 +81,7 @@ export function useTemplates(
         to,
         reference_doctype: referenceDoctype(),
         reference_docname: overrides.referenceDocname ?? referenceDocname(),
+        account: account(),
       })) as string;
     } catch {
       // reported through `error`
@@ -106,7 +109,7 @@ export function useTemplates(
 
   // Any of these changes the offering or its filled previews.
   watch(
-    () => [referenceDoctype(), referenceDocname(), JSON.stringify(filters() ?? {})],
+    () => [referenceDoctype(), referenceDocname(), account(), JSON.stringify(filters() ?? {})],
     () => reload(),
     { immediate: true }
   );

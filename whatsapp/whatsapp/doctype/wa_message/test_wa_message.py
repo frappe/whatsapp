@@ -10,7 +10,7 @@ import frappe
 from frappe import _
 from frappe.tests import IntegrationTestCase
 
-from whatsapp.whatsapp.doctype.wa_profile.wa_profile import get_or_create_profile
+from whatsapp.whatsapp.doctype.wa_profile.wa_profile import get_or_create_profile, link_profile
 from whatsapp.whatsapp.doctype.wa_template.wa_template import _ensure_language
 
 EXTRA_TEST_RECORD_DEPENDENCIES = []
@@ -37,9 +37,10 @@ class IntegrationTestWAMessage(IntegrationTestCase):
 		uid = frappe.generate_hash(length=6)
 		doc = frappe.get_doc(
 			doctype="WA Account",
+			app="whatsapp",
 			account_name=f"_Test Account {uid}",
 			status="Active",
-			phone_id="1234567890",
+			phone_id=f"phone_{uid}",
 			business_id="test_business",
 			app_id="test_app",
 			access_token="test_token",
@@ -122,6 +123,18 @@ class IntegrationTestWAMessage(IntegrationTestCase):
 		doc = frappe.get_doc(data)
 		self.assertRaises(frappe.ValidationError, doc.validate)
 
+	def test_outgoing_takes_its_account_from_the_profile(self):
+		data = self._make_outgoing()
+		account = data.pop("whatsapp_account")
+		doc = frappe.get_doc(data).insert()
+		self.assertEqual(doc.whatsapp_account, account)
+
+	def test_outgoing_with_another_account_than_its_profile_is_refused(self):
+		data = self._make_outgoing()
+		data["whatsapp_account"] = self._make_account()
+		with self.assertRaisesRegex(frappe.ValidationError, "belongs to WhatsApp account"):
+			frappe.get_doc(data).insert()
+
 	def test_validate_skipped_for_incoming(self):
 		doc = frappe.get_doc(
 			doctype="WA Message",
@@ -200,7 +213,7 @@ class IntegrationTestWAMessage(IntegrationTestCase):
 		data = self._make_outgoing()
 		doc = frappe.get_doc(data)
 		doc.validate()
-		self.assertEqual(doc.get("from"), "1234567890")
+		self.assertEqual(doc.get("from"), frappe.db.get_value("WA Account", doc.whatsapp_account, "phone_id"))
 
 	def test_set_from_number_skips_if_set(self):
 		data = self._make_outgoing(from_="+1111111111")
@@ -934,6 +947,9 @@ class IntegrationTestWAMessage(IntegrationTestCase):
 	# notify_change
 	# -------------------------------------------------------------------------
 
+	def _make_todo(self) -> str:
+		return frappe.get_doc(doctype="ToDo", description="_Test WhatsApp link").insert().name
+
 	def _notify(self, **fields):
 		doc = frappe.get_doc(dict(doctype="WA Message", **fields))
 		with patch("frappe.publish_realtime") as publish:
@@ -951,14 +967,37 @@ class IntegrationTestWAMessage(IntegrationTestCase):
 		self.assertEqual(publish.call_args.kwargs["docname"], "TODO-0001")
 		self.assertTrue(publish.call_args.kwargs["after_commit"])
 
-	def test_notify_change_publishes_nothing_without_a_reference(self):
+	def test_notify_change_publishes_nothing_without_a_reference_or_a_linked_record(self):
+		profile = self._make_profile(f"+1{secrets.randbelow(10**10):010d}", self._make_account())
 		for fields in (
 			{},
 			{"reference_doctype": "ToDo"},
 			{"reference_docname": "TODO-0001"},
+			{"to": profile},
 		):
 			with self.subTest(fields=fields):
 				self._notify(**fields).assert_not_called()
+
+	def test_notify_change_reaches_every_record_linked_to_the_profile(self):
+		profile = self._make_profile(f"+1{secrets.randbelow(10**10):010d}", self._make_account())
+		referenced, linked = self._make_todo(), self._make_todo()
+		link_profile(profile, "ToDo", linked)
+		link_profile(profile, "User", "Administrator")
+
+		publish = self._notify(to=profile, reference_doctype="ToDo", reference_docname=referenced)
+
+		rooms = {(call.kwargs["doctype"], call.kwargs["docname"]) for call in publish.call_args_list}
+		self.assertEqual(rooms, {("ToDo", referenced), ("ToDo", linked), ("User", "Administrator")})
+		self.assertTrue(all(call.kwargs["after_commit"] for call in publish.call_args_list))
+
+	def test_notify_change_publishes_once_to_a_record_both_referenced_and_linked(self):
+		profile = self._make_profile(f"+1{secrets.randbelow(10**10):010d}", self._make_account())
+		todo = self._make_todo()
+		link_profile(profile, "ToDo", todo)
+
+		publish = self._notify(to=profile, reference_doctype="ToDo", reference_docname=todo)
+
+		self.assertEqual(publish.call_count, 1)
 
 
 class TestUtils:
@@ -1061,8 +1100,9 @@ class TestUtils:
 		assert result["interactive"]["header"]["text"] == "Menu"
 
 
-class IntegrationTestAppendActions(IntegrationTestCase):
-	"""process_append_actions attaches a conversation to one record.
+class IntegrationTestAppendTo(IntegrationTestCase):
+	"""process_append_to links a new sender's conversation to one record of the account's
+	`append_to`, and leaves the message's reference empty.
 
 	Print Heading is the target: a core doctype with two plain text fields and no
 	controller that rewrites them, so the mapped values can be read back as written.
@@ -1071,31 +1111,38 @@ class IntegrationTestAppendActions(IntegrationTestCase):
 	def setUp(self):
 		super().setUp()
 		frappe.set_user("Administrator")
+		# rows from earlier tests in the class stay until it ends, and a record holding the
+		# same number would be linked instead of created
+		self.sender = f"+1415555{secrets.randbelow(10**4):04d}"
 
-	def _account_with_action(self, trigger_on="Incoming", extra_actions=(), action=None) -> str:
+	def _account(self, **append) -> str:
 		uid = frappe.generate_hash(length=6)
-		account = frappe.get_doc(
-			doctype="WA Account",
-			account_name=f"_Test Append Account {uid}",
-			status="Active",
-			phone_id=f"phone_{uid}",
-			business_id="test_business",
-			app_id="test_app",
-			access_token="test_token",
+		return (
+			frappe.get_doc(
+				doctype="WA Account",
+				app="whatsapp",
+				account_name=f"_Test Append Account {uid}",
+				status="Active",
+				phone_id=f"phone_{uid}",
+				business_id="test_business",
+				app_id="test_app",
+				access_token="test_token",
+				**(
+					append
+					or {
+						"append_to": "Print Heading",
+						"sender_field": "description",
+						"sender_name_field": "print_heading",
+					}
+				),
+			)
+			.insert()
+			.name
 		)
-		action = action or {
-			"append_to": "Print Heading",
-			"sender_field": "description",
-			"sender_name_field": "print_heading",
-		}
-		account.append("append_actions", {"trigger_on": trigger_on, **action})
-		for extra in extra_actions:
-			account.append("append_actions", extra)
-		return account.insert().name
 
-	def _profile(self, account: str, phone: str = "+14155552671") -> str:
+	def _profile(self, account: str) -> str:
 		name = f"Append Sender {frappe.generate_hash(length=6)}"
-		return get_or_create_profile(phone_number=phone, account_name=account, profile_name=name)
+		return get_or_create_profile(phone_number=self.sender, account_name=account, profile_name=name)
 
 	def _incoming(self, account: str, profile: str, **fields):
 		doc = frappe.get_doc(
@@ -1112,177 +1159,112 @@ class IntegrationTestAppendActions(IntegrationTestCase):
 		doc.submit()
 		return doc
 
-	def _display_name(self, profile: str) -> str:
-		return frappe.db.get_value("WA Profile", profile, "profile_name")
+	def _append(self, doc) -> None:
+		from whatsapp.whatsapp.doctype.wa_message.wa_message import process_append_to
+
+		process_append_to(doc)
 
 	def _created_for(self, profile: str) -> list:
-		return frappe.get_all(
-			"Print Heading", filters={"print_heading": self._display_name(profile)}, pluck="name"
-		)
+		display_name = frappe.db.get_value("WA Profile", profile, "profile_name")
+		return frappe.get_all("Print Heading", filters={"print_heading": display_name}, pluck="name")
+
+	def _links(self, profile: str) -> set:
+		return {(link.link_doctype, link.link_name) for link in frappe.get_doc("WA Profile", profile).links}
+
+	def _reference(self, doc) -> tuple:
+		return tuple(frappe.db.get_value("WA Message", doc.name, ["reference_doctype", "reference_docname"]))
 
 	def test_first_message_creates_the_record_and_links_the_profile(self):
-		from whatsapp.whatsapp.doctype.wa_message.wa_message import process_append_actions
-
-		account = self._account_with_action()
+		account = self._account()
 		profile = self._profile(account)
 		doc = self._incoming(account, profile)
-		doc.reference_doctype = doc.reference_docname = None
 
-		process_append_actions(doc, trigger_on="Incoming")
+		self._append(doc)
 
 		created = self._created_for(profile)
 		self.assertEqual(len(created), 1)
-		self.assertEqual((doc.reference_doctype, doc.reference_docname), ("Print Heading", created[0]))
-		self.assertEqual(
-			frappe.db.get_value("WA Message", doc.name, ["reference_doctype", "reference_docname"]),
-			("Print Heading", created[0]),
-		)
-		self.assertEqual(frappe.db.get_value("Print Heading", created[0], "description"), "+14155552671")
-		links = frappe.get_doc("WA Profile", profile).links
-		self.assertIn(("Print Heading", created[0]), {(link.link_doctype, link.link_name) for link in links})
+		self.assertEqual(frappe.db.get_value("Print Heading", created[0], "description"), self.sender)
+		self.assertIn(("Print Heading", created[0]), self._links(profile))
+		self.assertEqual(self._reference(doc), (None, None))
 
-	def test_action_without_sender_mappings_still_creates_the_record(self):
-		from whatsapp.whatsapp.doctype.wa_message.wa_message import process_append_actions
+	def test_second_message_from_the_sender_creates_nothing(self):
+		account = self._account()
+		profile = self._profile(account)
+		first, second = self._incoming(account, profile), self._incoming(account, profile)
 
-		account = self._account_with_action(action={"append_to": "ToDo", "message_field": "description"})
+		self._append(first)
+		self._append(second)
+
+		self.assertEqual(len(self._created_for(profile)), 1)
+		self.assertEqual(len(self._links(profile)), 1)
+		self.assertEqual(self._reference(second), (None, None))
+
+	def test_sender_matching_an_existing_record_links_that_record(self):
+		account = self._account()
+		existing = frappe.get_doc(
+			doctype="Print Heading", print_heading=frappe.generate_hash(), description=self.sender
+		).insert()
 		profile = self._profile(account)
 		doc = self._incoming(account, profile)
-		doc.reference_doctype = doc.reference_docname = None
 
-		process_append_actions(doc, trigger_on="Incoming")
+		self._append(doc)
 
-		self.assertEqual(doc.reference_doctype, "ToDo")
-		self.assertEqual(frappe.db.get_value("ToDo", doc.reference_docname, "description"), "hello")
+		self.assertEqual(self._created_for(profile), [])
+		self.assertEqual(self._links(profile), {("Print Heading", existing.name)})
+		self.assertEqual(self._reference(doc), (None, None))
 
-	def test_managed_doctype_row_is_left_to_the_host(self):
-		from whatsapp.whatsapp.doctype.wa_message.wa_message import process_append_actions
-
-		account = self._account_with_action()
+	def test_append_to_without_sender_mappings_still_creates_the_record(self):
+		account = self._account(append_to="ToDo", message_field="description")
 		profile = self._profile(account)
 		doc = self._incoming(account, profile)
-		doc.reference_doctype = doc.reference_docname = None
+
+		self._append(doc)
+
+		[(doctype, todo)] = self._links(profile)
+		self.assertEqual(doctype, "ToDo")
+		self.assertEqual(frappe.db.get_value("ToDo", todo, "description"), "hello")
+		self.assertEqual(self._reference(doc), (None, None))
+
+	def test_managed_append_to_is_left_to_the_host(self):
+		account = self._account()
+		profile = self._profile(account)
+		doc = self._incoming(account, profile)
 
 		with patch(
 			"whatsapp.whatsapp.doctype.wa_message.wa_message.get_managed_doctypes",
 			return_value=["Print Heading"],
 		):
-			process_append_actions(doc, trigger_on="Incoming")
+			self._append(doc)
 
 		self.assertEqual(self._created_for(profile), [])
-		self.assertIsNone(doc.reference_doctype)
-
-	def test_unmanaged_rows_still_run_beside_a_managed_one(self):
-		from whatsapp.whatsapp.doctype.wa_message.wa_message import process_append_actions
-
-		account = self._account_with_action(
-			extra_actions=[{"append_to": "ToDo", "trigger_on": "Incoming", "message_field": "description"}]
-		)
-		profile = self._profile(account)
-		doc = self._incoming(account, profile)
-		doc.reference_doctype = doc.reference_docname = None
-
-		with patch(
-			"whatsapp.whatsapp.doctype.wa_message.wa_message.get_managed_doctypes",
-			return_value=["Print Heading"],
-		):
-			process_append_actions(doc, trigger_on="Incoming")
-
-		self.assertEqual(self._created_for(profile), [])
-		self.assertEqual(doc.reference_doctype, "ToDo")
+		self.assertEqual(self._links(profile), set())
 
 	def test_message_that_already_has_a_reference_creates_nothing(self):
-		from whatsapp.whatsapp.doctype.wa_message.wa_message import process_append_actions
-
-		account = self._account_with_action()
+		account = self._account()
 		profile = self._profile(account)
 		todo = frappe.get_doc(doctype="ToDo", description="existing record").insert()
 		doc = self._incoming(account, profile, reference_doctype="ToDo", reference_docname=todo.name)
 
-		process_append_actions(doc, trigger_on="Incoming")
+		self._append(doc)
 
 		self.assertEqual(self._created_for(profile), [])
-		self.assertEqual((doc.reference_doctype, doc.reference_docname), ("ToDo", todo.name))
+		self.assertEqual(self._links(profile), set())
+		self.assertEqual(self._reference(doc), ("ToDo", todo.name))
 
-	def test_later_message_reuses_the_conversations_reference(self):
-		from whatsapp.whatsapp.doctype.wa_message.wa_message import process_append_actions
-
-		account = self._account_with_action()
-		profile = self._profile(account)
-		heading = frappe.get_doc(doctype="Print Heading", print_heading=frappe.generate_hash()).insert()
-		self._incoming(account, profile, reference_doctype="Print Heading", reference_docname=heading.name)
-
-		second = self._incoming(account, profile)
-		second.reference_doctype = second.reference_docname = None
-		process_append_actions(second, trigger_on="Incoming")
-
-		self.assertEqual(self._created_for(profile), [])
-		self.assertEqual(
-			(second.reference_doctype, second.reference_docname), ("Print Heading", heading.name)
-		)
-		self.assertEqual(frappe.db.get_value("WA Message", second.name, "reference_docname"), heading.name)
-
-	def test_reference_to_a_doctype_no_action_targets_is_not_reused(self):
-		from whatsapp.whatsapp.doctype.wa_message.wa_message import process_append_actions
-
-		account = self._account_with_action()
-		profile = self._profile(account)
-		todo = frappe.get_doc(doctype="ToDo", description="old target").insert()
-		self._incoming(account, profile, reference_doctype="ToDo", reference_docname=todo.name)
-
-		second = self._incoming(account, profile)
-		second.reference_doctype = second.reference_docname = None
-		process_append_actions(second, trigger_on="Incoming")
-
-		created = self._created_for(profile)
-		self.assertEqual(len(created), 1)
-		self.assertEqual((second.reference_doctype, second.reference_docname), ("Print Heading", created[0]))
-
-	def test_second_message_from_a_new_sender_does_not_open_a_second_record(self):
-		from whatsapp.whatsapp.doctype.wa_message.wa_message import process_append_actions
-
-		account = self._account_with_action()
-		profile = self._profile(account)
-		references = []
-		for _index in range(2):
-			doc = self._incoming(account, profile)
-			doc.reference_doctype = doc.reference_docname = None
-			process_append_actions(doc, trigger_on="Incoming")
-			references.append(doc.reference_docname)
-
-		self.assertEqual(len(self._created_for(profile)), 1)
-		self.assertEqual(references[0], references[1])
-
-	def test_first_action_sets_the_reference(self):
-		from whatsapp.whatsapp.doctype.wa_message.wa_message import process_append_actions
-
-		account = self._account_with_action(
-			extra_actions=[
-				{
-					"append_to": "Activity Log",
-					"trigger_on": "Incoming",
-					"sender_field": "ip_address",
-					"sender_name_field": "subject",
-				}
-			]
-		)
+	def test_account_without_append_to_creates_nothing(self):
+		account = self._account(append_to=None)
 		profile = self._profile(account)
 		doc = self._incoming(account, profile)
-		doc.reference_doctype = doc.reference_docname = None
 
-		process_append_actions(doc, trigger_on="Incoming")
+		self._append(doc)
 
-		self.assertEqual(doc.reference_doctype, "Print Heading")
-		self.assertTrue(
-			frappe.db.exists(
-				"Activity Log", {"subject": self._display_name(profile), "ip_address": "+14155552671"}
-			)
-		)
+		self.assertEqual(self._links(profile), set())
 
-	def test_outgoing_uses_the_recipient_not_the_business_number(self):
-		from whatsapp.whatsapp.doctype.wa_message.wa_message import process_append_actions
-
-		account = self._account_with_action(trigger_on="Both")
-		profile = self._profile(account, phone="+14155552672")
+	@patch("whatsapp.whatsapp.api.whatsapp.WhatsApp.send_message")
+	def test_outgoing_message_never_runs_append(self, mock_send):
+		mock_send.return_value = {"messages": [{"id": f"wamid_{frappe.generate_hash(length=8)}"}]}
+		account = self._account()
+		profile = self._profile(account)
 		doc = frappe.get_doc(
 			doctype="WA Message",
 			direction="Outgoing",
@@ -1291,21 +1273,8 @@ class IntegrationTestAppendActions(IntegrationTestCase):
 			message="hi there",
 		).insert()
 
-		process_append_actions(doc, trigger_on="Outgoing")
+		doc.submit()
 
-		created = self._created_for(profile)
-		self.assertEqual(len(created), 1)
-		self.assertEqual(frappe.db.get_value("Print Heading", created[0], "description"), "+14155552672")
-
-	def test_trigger_mismatch_creates_nothing(self):
-		from whatsapp.whatsapp.doctype.wa_message.wa_message import process_append_actions
-
-		account = self._account_with_action(trigger_on="Outgoing")
-		profile = self._profile(account)
-		doc = self._incoming(account, profile)
-		doc.reference_doctype = doc.reference_docname = None
-
-		process_append_actions(doc, trigger_on="Incoming")
-
+		self.assertEqual(doc.status, "Sent")
 		self.assertEqual(self._created_for(profile), [])
-		self.assertIsNone(doc.reference_docname)
+		self.assertEqual(self._links(profile), set())

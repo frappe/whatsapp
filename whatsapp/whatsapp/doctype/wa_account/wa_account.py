@@ -1,9 +1,12 @@
 # Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and contributors
 # For license information, please see license.txt
 
+import mimetypes
+
 import frappe
 import requests
 from frappe import _
+from frappe.core.doctype.file.utils import get_content_hash
 from frappe.model.document import Document
 
 from whatsapp.whatsapp.api.utils import get_managed_doctypes, log, run_access_guards
@@ -38,60 +41,124 @@ class WAAccount(Document):
 	if TYPE_CHECKING:
 		from frappe.types import DF
 
-		from whatsapp.whatsapp.doctype.wa_account_append.wa_account_append import WAAccountAppend
-
 		access_token: DF.Password | None
 		account_name: DF.Data | None
+		app: DF.Data
 		app_id: DF.Data | None
-		append_actions: DF.Table[WAAccountAppend]
+		append_to: DF.Link | None
 		auto_read_receipts: DF.Check
 		business_id: DF.Data | None
 		disabled: DF.Check
-		phone_id: DF.Data | None
+		display_phone_number: DF.Data | None
+		is_default: DF.Check
+		message_field: DF.Autocomplete | None
+		phone_id: DF.Data
+		profile_photo: DF.AttachImage | None
+		sender_field: DF.Autocomplete | None
+		sender_name_field: DF.Autocomplete | None
 		status: DF.Literal["Active"]
+		timestamp_field: DF.Autocomplete | None
 	# end: auto-generated types
 
 	def validate(self):
-		self.validate_append_actions()
+		self._validate_app()
+		if self.append_to:
+			self._validate_append_to()
+		if self.disabled:
+			self.is_default = 0
 
-	def validate_append_actions(self):
-		"""Check every mapped fieldname against the doctype the action appends to.
+	def on_update(self):
+		if self.is_default:
+			self._clear_other_defaults()
+		if self.access_token and (
+			self.has_value_changed("phone_id") or self.has_value_changed("access_token")
+		):
+			frappe.enqueue_doc(self.doctype, self.name, "refresh_profile", enqueue_after_commit=True)
 
-		`Document.set` accepts a name no field has and drops it on insert, so a stale or
-		mistyped mapping would otherwise create documents with the value missing and
-		nothing to say why. A child table or single target fails later instead, once per
-		message, into the log.
-		"""
-		for action in self.append_actions:
-			target_meta = frappe.get_meta(action.append_to)
-			validate_list_doctype(target_meta, _("Row #{0}").format(action.idx))
-			for slot in APPEND_FIELD_TYPES:
-				_validate_mapped_field(action, slot, target_meta)
+	def _validate_app(self):
+		if self.app not in frappe.get_installed_apps():
+			frappe.throw(_("App {0} is not installed on this site.").format(self.app))
 
-	def after_insert(self):
-		"""Make the first account the default, so a site with one account never has
-		to choose one. Later accounts leave the existing default alone."""
-		if not frappe.db.get_single_value("WA Settings", "default_account"):
-			frappe.db.set_single_value("WA Settings", "default_account", self.name)
+	def _clear_other_defaults(self):
+		frappe.db.set_value(
+			"WA Account",
+			{"app": self.app, "is_default": 1, "name": ["!=", self.name]},
+			"is_default",
+			0,
+		)
 
-	def on_trash(self):
-		"""Stop `WhatsApp Settings.default_account` ever naming a deleted account.
+	def _validate_append_to(self):
+		"""`Document.set` accepts a name no field has and drops it on insert, so a stale or
+		mistyped mapping would otherwise create records with the value missing and nothing
+		to say why."""
+		where = _("New senders")
+		target_meta = frappe.get_meta(self.append_to)
+		validate_list_doctype(target_meta, where)
+		for slot in APPEND_FIELD_TYPES:
+			if fieldname := self.get(slot):
+				validate_mapped_field(
+					target_meta,
+					fieldname,
+					APPEND_FIELD_TYPES[slot],
+					where=where,
+					label=_(self.meta.get_label(slot)),
+				)
 
-		Frappe runs on_trash before its link check (frappe/model/delete_doc.py), so
-		clearing the value here is also what lets the last account be deleted at all
-		— the Singles link check would otherwise refuse it.
-		"""
-		if frappe.db.get_single_value("WA Settings", "default_account") != self.name:
+	def refresh_profile(self):
+		client = _client_for(self)
+		try:
+			number = client.get_phone_number().get("display_phone_number")
+			profiles = client.get_business_profile().get("data") or [{}]
+			photo_url = profiles[0].get("profile_picture_url")
+			photo = requests.get(photo_url, timeout=30) if photo_url else None
+			if photo is not None:
+				photo.raise_for_status()
+		except requests.RequestException as e:
+			log("Warning", "API", f"Could not refresh the profile of {self.name}: {e}", account=self.name)
 			return
 
-		if frappe.db.count("WA Account", {"name": ("!=", self.name)}):
-			frappe.throw(
-				_(
-					"{0} is the default WhatsApp account. Set another account as the default before deleting it."
-				).format(self.name)
-			)
+		previous = self._stored_photo()
+		stored_url = self._store_photo(photo, previous)
+		# no `modified` bump, so a refresh never makes an open form report the account changed under it
+		self.db_set({"display_phone_number": number, "profile_photo": stored_url}, update_modified=False)
+		# deleted only now: Frappe refuses to delete a File the account's field still points to
+		if previous and previous.file_url != stored_url:
+			frappe.delete_doc("File", previous.name, ignore_permissions=True)
 
-		frappe.db.set_single_value("WA Settings", "default_account", "")
+	def _stored_photo(self):
+		return frappe.db.get_value(
+			"File",
+			{
+				"attached_to_doctype": self.doctype,
+				"attached_to_name": self.name,
+				"attached_to_field": "profile_photo",
+			},
+			["name", "file_url", "content_hash"],
+			as_dict=True,
+		)
+
+	def _store_photo(self, photo, previous) -> str | None:
+		"""Meta's photo link expires, so the image itself is kept as a private File."""
+		if not photo:
+			return None
+		if previous and previous.content_hash == get_content_hash(photo.content):
+			return previous.file_url
+
+		content_type = photo.headers.get("Content-Type", "").split(";")[0]
+		extension = mimetypes.guess_extension(content_type) or ".jpg"
+		return (
+			frappe.get_doc(
+				doctype="File",
+				file_name=f"{frappe.scrub(self.name)}-profile{extension}",
+				attached_to_doctype=self.doctype,
+				attached_to_name=self.name,
+				attached_to_field="profile_photo",
+				is_private=1,
+				content=photo.content,
+			)
+			.insert(ignore_permissions=True)
+			.file_url
+		)
 
 	def after_delete(self):
 		"""Not in on_trash: Frappe's link check runs after it and can still refuse the delete."""
@@ -111,24 +178,13 @@ class WAAccount(Document):
 			)
 
 
-def _validate_mapped_field(action, slot: str, target_meta) -> None:
-	if fieldname := action.get(slot):
-		validate_mapped_field(
-			target_meta,
-			fieldname,
-			APPEND_FIELD_TYPES[slot],
-			where=_("Row #{0}").format(action.idx),
-			label=_(frappe.get_meta(action.doctype).get_label(slot)),
-		)
+def refresh_all_profiles() -> None:
+	for name in frappe.get_all("WA Account", filters={"disabled": 0}, pluck="name"):
+		frappe.get_doc("WA Account", name).refresh_profile()
 
 
 @frappe.whitelist()
 def get_append_field_options(target_doctype: str = "", slot: str = "", txt: str = "") -> list[dict]:
-	"""Fields on `target_doctype` an append action can write its `slot` value into.
-
-	Feeds the autocomplete on each append action row, so the options are those of the
-	doctype that row appends to, not of every row's doctype.
-	"""
 	frappe.has_permission("WA Account", "write", throw=True)
 
 	if not target_doctype or slot not in APPEND_FIELD_TYPES:
@@ -219,6 +275,14 @@ def ensure_webhook_subscription(account: str) -> dict:
 			"action": "none",
 			"error": str(e),
 		}
+
+
+@frappe.whitelist(methods=["POST"])
+def set_default_account(account: str) -> None:
+	run_access_guards()
+	account_doc = frappe.get_doc("WA Account", account)
+	account_doc.is_default = 1
+	account_doc.save()
 
 
 @frappe.whitelist()

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, useTemplateRef } from "vue";
 import { useElementSize } from "@vueuse/core";
-import { Badge, Button, Dialog, Dropdown, Skeleton, Switch, toast } from "frappe-ui";
+import { Avatar, Badge, Button, Dialog, Dropdown, Skeleton, Switch, toast } from "frappe-ui";
 import { List, ListCell, ListHeader, ListHeaderCell, ListRow, ListRows } from "frappe-ui/list";
 import { translate as __ } from "@framework/ui/utils/translate";
 import ListEmptyState from "../common/ListEmptyState.vue";
@@ -32,7 +32,6 @@ const linked = ref<AccountUsage[]>([]);
 const working = ref(false);
 
 const state = computed(() => props.controller.state);
-const multiple = computed(() => props.controller.rows.length > 1);
 
 const columns = computed(() => [
 	"minmax(0,2fr)",
@@ -46,20 +45,28 @@ function title(row: AccountListRow) {
 }
 
 function options(row: AccountListRow) {
-	const items = [
+	return [
 		{ label: __("Edit"), icon: "lucide-pencil", onClick: () => emit("open", row.name) },
+		...(row.is_default || row.disabled
+			? []
+			: [
+					{
+						label: __("Set as default"),
+						icon: "lucide-star",
+						onClick: () => setDefault(row),
+					},
+			  ]),
+		{ label: __("Delete"), icon: "lucide-trash-2", onClick: () => askDelete(row) },
 	];
-	if (multiple.value && row.name !== props.controller.defaultAccount) {
-		items.push({
-			label: __("Set as default"),
-			icon: "lucide-check-circle",
-			onClick: () => setDefault(row),
-		});
+}
+
+async function setDefault(row: AccountListRow) {
+	try {
+		await props.controller.setDefault(row.name);
+		toast.success(__("{0} is the default", [title(row)]));
+	} catch (e) {
+		toast.error(serverErrorMessage(e));
 	}
-	if (!props.controller.deleteBlocked(row.name)) {
-		items.push({ label: __("Delete"), icon: "lucide-trash-2", onClick: () => askDelete(row) });
-	}
-	return items;
 }
 
 function askDelete(row: AccountListRow) {
@@ -84,15 +91,6 @@ async function setEnabled(row: AccountListRow, enabled: boolean) {
 		toast.success(
 			enabled ? __("{0} is enabled", [title(row)]) : __("{0} is disabled", [title(row)])
 		);
-	} catch (e) {
-		toast.error(serverErrorMessage(e));
-	}
-}
-
-async function setDefault(row: AccountListRow) {
-	try {
-		await props.controller.setDefault(row.name);
-		toast.success(__("{0} is now the default account", [title(row)]));
 	} catch (e) {
 		toast.error(serverErrorMessage(e));
 	}
@@ -192,7 +190,7 @@ const dialogActions = computed(() => {
 		>
 			<ListHeader>
 				<ListHeaderCell>{{ __("Name") }}</ListHeaderCell>
-				<ListHeaderCell v-if="!compact">{{ __("Phone ID") }}</ListHeaderCell>
+				<ListHeaderCell v-if="!compact">{{ __("Number") }}</ListHeaderCell>
 				<ListHeaderCell>{{ __("Enabled") }}</ListHeaderCell>
 				<ListHeaderCell v-if="canWrite" />
 			</ListHeader>
@@ -202,8 +200,15 @@ const dialogActions = computed(() => {
 			>
 				<template #default="{ value }">
 					<ListRow :value="value">
-						<ListCell><Skeleton class="h-4 w-40 rounded-4" /></ListCell>
-						<ListCell v-if="!compact"><Skeleton class="h-4 w-28 rounded-4" /></ListCell>
+						<ListCell>
+							<div class="flex items-center gap-2">
+								<Skeleton class="size-6 shrink-0 rounded-full" />
+								<Skeleton class="h-4 w-40 rounded-4" />
+							</div>
+						</ListCell>
+						<ListCell v-if="!compact"
+							><Skeleton class="h-4 w-28 rounded-4"
+						/></ListCell>
 						<ListCell><Skeleton class="h-4 w-[26px] rounded-full" /></ListCell>
 						<ListCell v-if="canWrite" />
 					</ListRow>
@@ -214,29 +219,37 @@ const dialogActions = computed(() => {
 					<ListRow :value="value" @click="emit('open', (item as AccountListRow).name)">
 						<ListCell>
 							<div class="flex min-w-0 items-center gap-2">
+								<Avatar
+									size="md"
+									:image="item.profile_photo"
+									:label="title(item as AccountListRow)"
+								/>
 								<span class="truncate text-base-medium text-ink-gray-8">
 									{{ title(item as AccountListRow) }}
 								</span>
-								<!-- With one account there is nothing to choose between, so the default goes unnamed. -->
 								<Badge
-									v-if="multiple && item.name === controller.defaultAccount"
+									v-if="item.is_default"
 									class="shrink-0"
-									variant="subtle"
 									theme="gray"
+									variant="subtle"
 									:label="__('Default')"
 								/>
 							</div>
 						</ListCell>
 						<ListCell v-if="!compact">
 							<span class="truncate text-base tabular-nums text-ink-gray-7">
-								{{ item.phone_id }}
+								{{ item.display_phone_number || item.phone_id }}
 							</span>
 						</ListCell>
 						<ListCell>
 							<!-- The switch saves by itself, so a click on it must not open the row. -->
 							<div
 								class="flex transition-opacity"
-								:class="{ 'pointer-events-none opacity-50': controller.isToggling(item.name) }"
+								:class="{
+									'pointer-events-none opacity-50': controller.isToggling(
+										item.name
+									),
+								}"
 								:aria-busy="controller.isToggling(item.name)"
 								@click.stop
 							>

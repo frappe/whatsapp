@@ -212,6 +212,14 @@ def resolve_profile_by_phone(phone_number: str, account_name: str, for_update: b
 	)
 
 
+def link_profile(profile_name: str, doctype: str, docname: str) -> None:
+	profile = frappe.get_doc("WA Profile", profile_name)
+	if any(link.link_doctype == doctype and link.link_name == docname for link in profile.links):
+		return
+	profile.append("links", {"link_doctype": doctype, "link_name": docname, "link_title": docname})
+	profile.save(ignore_permissions=True)
+
+
 def lock_profile(profile_name: str) -> None:
 	"""Hold the profile's row until this transaction ends, so concurrent messages from
 	one sender are handled one at a time."""

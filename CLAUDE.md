@@ -47,7 +47,6 @@ whatsapp/whatsapp/
     utils.py                    # Template payload builders, {{var}} interpolation, log() utility
   doctype/
     wa_account/           # Per-account config (phone_id, access_token, auto_read_receipts)
-    wa_account_append/    # Child table: Append Actions config per account
     wa_message/           # Core message record (inbound + outbound)
     wa_template/          # Template management + Meta sync (daily scheduled job)
     wa_template_button/   # Child table for template buttons
@@ -60,7 +59,7 @@ whatsapp/whatsapp/
   notification/                 # 6 built-in Frappe Notifications (received, sent, failed, etc.)
 ```
 
-**Message flow (inbound):** Meta → `webhook.py` → creates `WA Message` + `WA Profile` → triggers Append Actions → fires Frappe Notifications.
+**Message flow (inbound):** Meta → `webhook.py` → creates `WA Message` + `WA Profile` → links a new sender to the account's `append_to` record → fires Frappe Notifications.
 
 **Message flow (outbound):** Caller creates `WA Message` doc → `wa_message.py` `after_insert` → `WhatsApp` API class → logs result in `WA Log`.
 
@@ -126,8 +125,8 @@ clearer function or variable name, or extract a named helper, before reaching fo
 Delete on sight:
 
 ```python
-# Get the default account          <- says nothing the name doesn't
-account = get_default_account()
+# Get the profile                  <- says nothing the name doesn't
+profile = get_profile()
 
 # Loop through messages            <- describes the syntax
 for message in messages:

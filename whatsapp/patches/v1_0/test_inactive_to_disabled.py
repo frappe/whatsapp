@@ -19,7 +19,9 @@ class IntegrationTestInactiveToDisabled(IntegrationTestCase):
 
 def make_account(name: str) -> str:
 	return (
-		frappe.get_doc(doctype="WA Account", account_name=name, phone_id=name, access_token="test")
+		frappe.get_doc(
+			doctype="WA Account", app="whatsapp", account_name=name, phone_id=name, access_token="test"
+		)
 		.insert()
 		.name
 	)

@@ -91,6 +91,8 @@
    "read_only": 1
   },
   {
+   "fetch_from": "to.whatsapp_account",
+   "fetch_if_empty": 1,
    "fieldname": "whatsapp_account",
    "fieldtype": "Link",
    "label": "WhatsApp Account",
@@ -390,7 +392,7 @@
    "link_fieldname": "reference_docname"
   }
  ],
- "modified": "2026-11-25 12:00:00.000000",
+ "modified": "2026-12-04 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "WhatsApp",
  "name": "WA Message",

@@ -35,7 +35,7 @@ CUSTOM_FIELDS = {
 			"options": "WA Account",
 			"insert_after": "whatsapp_template",
 			"depends_on": SHOW_FOR_WHATSAPP,
-			"description": "Leave blank to use the default account from WhatsApp Settings",
+			"description": "Leave blank to send from the template's account",
 		},
 	]
 }

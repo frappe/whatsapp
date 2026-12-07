@@ -722,23 +722,24 @@ def get_sendable_templates(
 	reference_doctype: str,
 	reference_docname: str | None = None,
 	filters: dict | None = None,
+	account: str | None = None,
 ) -> list[dict]:
 	"""Return Approved templates that can be sent from the given DocType.
 
 	Sendable means bound to that doctype, or unbound with no variables. Unbound templates
 	with variables have nothing to resolve them from (see DESIGN_DECISIONS.md). `filters`
-	narrows the list further; with `reference_docname`, mapped variables in the header and
-	body come back filled from that document, as the sent message will be.
+	narrows the list further, and `account` keeps only that account's templates; with
+	`reference_docname`, mapped variables in the header and body come back filled from that
+	document, as the sent message will be.
 	"""
 	run_access_guards()
 
+	own_filters = {"status": "Approved", "reference_doctype": ["in", [reference_doctype, ""]]}
+	if account:
+		own_filters["whatsapp_account"] = account
 	templates = frappe.get_all(
 		"WA Template",
-		filters={
-			**(filters or {}),
-			"status": "Approved",
-			"reference_doctype": ["in", [reference_doctype, ""]],
-		},
+		filters={**(filters or {}), **own_filters},
 		fields=[
 			"name",
 			"template_label",

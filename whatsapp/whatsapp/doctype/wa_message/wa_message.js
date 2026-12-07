@@ -5,11 +5,6 @@ frappe.ui.form.on("WA Message", {
 	refresh: function (frm) {
 		frm.trigger("is_template");
 		frm.trigger("direction");
-		if (frm.is_new() && frm.doc.direction === "Outgoing" && !frm.doc.whatsapp_account) {
-			frappe.db.get_single_value("WA Settings", "default_account").then((account) => {
-				if (account) frm.set_value("whatsapp_account", account);
-			});
-		}
 	},
 
 	is_template: function (frm) {
@@ -33,9 +28,10 @@ frappe.ui.form.on("WA Message", {
 				(r) => {
 					frm.set_value("reference_doctype", r.reference_doctype || null);
 					frm.set_value("reference_docname", null);
-					const has_vars = has_template_variables(r.message) || has_template_variables(r.header_text);
+					const has_vars =
+						has_template_variables(r.message) || has_template_variables(r.header_text);
 					frm.toggle_reqd("reference_docname", has_vars);
-				},
+				}
 			);
 		} else {
 			frm.set_value("reference_doctype", null);

@@ -22,6 +22,7 @@ const templates = useTemplates({
 	referenceDoctype: () => props.referenceDoctype,
 	referenceDocname: () => props.referenceDocname,
 	to: () => props.to,
+	account: () => props.account,
 	filters: () => props.filters,
 });
 

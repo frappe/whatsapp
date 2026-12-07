@@ -31,7 +31,7 @@ UPDATE_BIO = {"action": "Update Reference", "fields": [{"source": "comment", "ta
 class FlowSendCase(WithoutHostAccessGuards, FlowMetaCase):
 	def setUp(self):
 		super().setUp()
-		frappe.db.set_single_value("WA Settings", "default_account", self.account)
+		frappe.db.set_value("WA Account", {"name": ("!=", self.account)}, "disabled", 1)
 		self.client = MagicMock()
 		self.client.send_message.return_value = {"messages": [{"id": "wamid.sent"}]}
 		self.start_patch(MESSAGE_CLIENT, return_value=self.client)
