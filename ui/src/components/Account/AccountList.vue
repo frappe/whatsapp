@@ -156,8 +156,11 @@ const dialogActions = computed(() => {
 </script>
 
 <template>
-	<div ref="root" class="flex flex-col gap-6 text-ink-gray-8">
-		<div v-if="state === 'error'" class="flex flex-col items-center gap-3 py-16 text-center">
+	<div ref="root" class="flex flex-1 flex-col gap-6 text-ink-gray-8">
+		<div
+			v-if="state === 'error'"
+			class="my-auto flex flex-col items-center gap-3 py-16 text-center"
+		>
 			<p class="text-p-base text-ink-gray-7">
 				{{ __("Couldn't load accounts") }}: {{ serverErrorMessage(controller.error) }}
 			</p>

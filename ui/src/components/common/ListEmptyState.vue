@@ -3,7 +3,7 @@ defineProps<{ icon: string; title: string; description: string }>();
 </script>
 
 <template>
-	<div class="flex flex-col items-center gap-3 py-16 text-center">
+	<div class="my-auto flex flex-col items-center gap-3 py-16 text-center">
 		<div class="flex size-12 items-center justify-center rounded-full bg-surface-gray-2">
 			<span class="size-6 text-ink-gray-6" :class="icon" aria-hidden="true" />
 		</div>

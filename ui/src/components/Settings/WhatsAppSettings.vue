@@ -68,8 +68,25 @@ type View =
 	| { kind: "account"; name: string };
 
 const root = useTemplateRef<HTMLElement>("root");
-const { width } = useElementSize(root);
+const { width, height } = useElementSize(root);
 const narrow = computed(() => width.value > 0 && width.value < 640);
+
+// A tab's empty state centres on the whole panel rather than on the space under the header
+// and tabs, so the tab content gets bottom padding as tall as what sits above it.
+const tabContent = useTemplateRef<HTMLElement>("tabContent");
+const centringOffset = ref(0);
+watchEffect(
+	() => {
+		void width.value;
+		void height.value;
+		const content = tabContent.value;
+		if (!content || !root.value) return;
+		const innerTop = (el: HTMLElement) =>
+			el.getBoundingClientRect().top + parseFloat(getComputedStyle(el).paddingTop);
+		centringOffset.value = Math.max(0, innerTop(content) - innerTop(root.value));
+	},
+	{ flush: "post" }
+);
 
 const tab = ref<SettingsTab>(props.initialTab);
 const view = shallowRef<View>({ kind: "home" });
@@ -394,7 +411,11 @@ defineExpose({ tab, view, title, saving, back, save, discard, newTemplate });
 				class="min-h-0 flex-1 [&>[data-slot=tab-panel]]:flex [&>[data-slot=tab-panel]]:min-h-0 [&>[data-slot=tab-panel]]:flex-col [&>[data-slot=tab-panel]]:overflow-auto"
 			>
 				<template #tab-panel="{ tab: panel }">
-					<div class="flex flex-col pt-4 sm:pt-5">
+					<div
+						ref="tabContent"
+						class="flex flex-1 flex-col pt-4 sm:pt-5"
+						:style="{ paddingBottom: `${centringOffset}px` }"
+					>
 						<TemplateList
 							v-if="panel.value === 'templates'"
 							:controller="templates"
