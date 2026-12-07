@@ -1750,6 +1750,38 @@ class IntegrationTestSendRules(WithoutHostAccessGuards, IntegrationTestCase):
 		self.assertEqual(message.whatsapp_account, chosen)
 		self.assertTrue(self._linked_to_todo(message.to))
 
+	def _conversation_on_another_record(self, account: str) -> tuple[str, str]:
+		other = frappe.get_doc(doctype="ToDo", description="_Test WhatsApp other record").insert().name
+		profile = get_or_create_profile(self.phone, account)
+		link_profile(profile, "ToDo", other)
+		frappe.share.add("ToDo", self.todo, "test1@example.com", read=1)
+		return profile, other
+
+	def test_a_user_cannot_join_a_conversation_only_on_records_they_cannot_read(self, _submit):
+		profile, _other = self._conversation_on_another_record(self._account())
+
+		with self.set_user("test1@example.com"), self.assertRaises(frappe.PermissionError):
+			self._send()
+
+		self.assertFalse(self._linked_to_todo(profile))
+
+	def test_a_user_who_can_read_a_linked_record_joins_the_conversation(self, _submit):
+		profile, other = self._conversation_on_another_record(self._account())
+		frappe.share.add("ToDo", other, "test1@example.com", read=1)
+
+		with self.set_user("test1@example.com"):
+			message = self._send()
+
+		self.assertEqual(message.to, profile)
+		self.assertTrue(self._linked_to_todo(profile))
+
+	def test_a_link_to_a_deleted_record_does_not_hold_the_conversation(self, _submit):
+		profile, other = self._conversation_on_another_record(self._account())
+		frappe.db.delete("ToDo", other)
+
+		with self.set_user("test1@example.com"):
+			self.assertEqual(self._send().to, profile)
+
 	def test_the_only_account_serving_the_record_is_used(self, _submit):
 		only = self._account()
 

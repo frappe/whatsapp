@@ -596,8 +596,30 @@ def _resolve_conversation(
 
 	profile = get_or_create_profile(to, account)
 	if reference_doctype and reference_docname:
+		_check_can_join(profile)
 		link_profile(profile, reference_doctype, reference_docname)
 	return profile
+
+
+def _check_can_join(profile: str) -> None:
+	"""A record shows every message of its linked conversations, so linking a number's
+	conversation that is already on other records needs read access to one of them."""
+	records = [
+		link
+		for link in frappe.get_all(
+			"Dynamic Link",
+			filters={"parenttype": "WA Profile", "parent": profile},
+			fields=["link_doctype", "link_name"],
+		)
+		if frappe.db.exists(link.link_doctype, link.link_name)
+	]
+	if records and not any(
+		frappe.has_permission(link.link_doctype, "read", link.link_name) for link in records
+	):
+		frappe.throw(
+			_("This number is already in a WhatsApp conversation on a record you cannot open."),
+			frappe.PermissionError,
+		)
 
 
 def _default_account(serving: list[str]) -> str | None:
