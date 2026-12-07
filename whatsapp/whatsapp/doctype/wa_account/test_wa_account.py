@@ -214,7 +214,7 @@ class IntegrationTestWAAccount(IntegrationTestCase):
 
 	@patch(PHOTO_DOWNLOAD)
 	@patch(CLIENT)
-	def test_refresh_profile_stores_the_number_and_a_private_photo(self, get_client, download):
+	def test_refresh_profile_stores_the_number_and_a_public_photo(self, get_client, download):
 		_meta_profile(get_client, download)
 		account = self._account("A")
 
@@ -223,7 +223,7 @@ class IntegrationTestWAAccount(IntegrationTestCase):
 		account.reload()
 		self.assertEqual(account.display_phone_number, "+91 80 4567 1200")
 		photo = frappe.get_doc("File", {"file_url": account.profile_photo})
-		self.assertTrue(photo.is_private)
+		self.assertFalse(photo.is_private)
 		self.assertEqual(
 			(photo.attached_to_doctype, photo.attached_to_name, photo.attached_to_field),
 			("WA Account", account.name, "profile_photo"),

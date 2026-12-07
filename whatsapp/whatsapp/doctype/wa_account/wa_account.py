@@ -138,7 +138,8 @@ class WAAccount(Document):
 		)
 
 	def _store_photo(self, photo, previous) -> str | None:
-		"""Meta's photo link expires, so the image itself is kept as a private File."""
+		"""Meta's photo link expires, so the image itself is kept. Public: it is the business's
+		WhatsApp profile picture, and the number chooser shows it to users who cannot read accounts."""
 		if not photo:
 			return None
 		if previous and previous.content_hash == get_content_hash(photo.content):
@@ -153,7 +154,7 @@ class WAAccount(Document):
 				attached_to_doctype=self.doctype,
 				attached_to_name=self.name,
 				attached_to_field="profile_photo",
-				is_private=1,
+				is_private=0,
 				content=photo.content,
 			)
 			.insert(ignore_permissions=True)
