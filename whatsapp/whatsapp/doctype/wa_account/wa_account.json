@@ -21,11 +21,11 @@
     "read_receipts_sb",
     "auto_read_receipts",
     "disabled",
-    "new_senders_section",
+    "append_action_section",
     "append_to",
     "sender_field",
     "message_field",
-    "column_break_new_senders",
+    "column_break_append_action",
     "sender_name_field",
     "timestamp_field"
   ],
@@ -120,12 +120,12 @@
       "label": "Disabled"
     },
     {
-      "fieldname": "new_senders_section",
+      "fieldname": "append_action_section",
       "fieldtype": "Section Break",
-      "label": "New senders"
+      "label": "Append action"
     },
     {
-      "description": "Create a record of this DocType from a new sender's first message",
+      "description": "Append messages from a new number to the record of this DocType with that number, or to a new one",
       "fieldname": "append_to",
       "fieldtype": "Link",
       "label": "Append To",
@@ -148,7 +148,7 @@
       "show_description_on_click": 1
     },
     {
-      "fieldname": "column_break_new_senders",
+      "fieldname": "column_break_append_action",
       "fieldtype": "Column Break"
     },
     {

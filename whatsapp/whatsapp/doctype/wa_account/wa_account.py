@@ -91,7 +91,7 @@ class WAAccount(Document):
 		"""`Document.set` accepts a name no field has and drops it on insert, so a stale or
 		mistyped mapping would otherwise create records with the value missing and nothing
 		to say why."""
-		where = _("New senders")
+		where = _("Append action")
 		target_meta = frappe.get_meta(self.append_to)
 		validate_list_doctype(target_meta, where)
 		for slot in APPEND_FIELD_TYPES:

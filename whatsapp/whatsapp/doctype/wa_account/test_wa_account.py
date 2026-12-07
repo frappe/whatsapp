@@ -149,7 +149,7 @@ class IntegrationTestWAAccount(IntegrationTestCase):
 		with self.assertRaises(frappe.UniqueValidationError):
 			self._account("B", phone_id=first.phone_id)
 
-	def test_new_senders_reject_a_field_the_target_doctype_lacks(self):
+	def test_append_action_reject_a_field_the_target_doctype_lacks(self):
 		account = self._account("A")
 		account.update(
 			{"append_to": "Contact", "sender_field": "mobile_no", "sender_name_field": "no_such_field"}
@@ -158,28 +158,28 @@ class IntegrationTestWAAccount(IntegrationTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			account.save()
 
-	def test_new_senders_reject_a_field_that_cannot_hold_the_value(self):
+	def test_append_action_reject_a_field_that_cannot_hold_the_value(self):
 		account = self._account("A")
 		account.update({"append_to": "Contact", "sender_field": "mobile_no", "timestamp_field": "first_name"})
 
 		with self.assertRaises(frappe.ValidationError):
 			account.save()
 
-	def test_new_senders_reject_a_child_table_target(self):
+	def test_append_action_reject_a_child_table_target(self):
 		account = self._account("A")
 		account.update({"append_to": "DocField", "sender_field": "fieldname"})
 
 		with self.assertRaisesRegex(frappe.ValidationError, "cannot append to DocField"):
 			account.save()
 
-	def test_new_senders_reject_a_single_target(self):
+	def test_append_action_reject_a_single_target(self):
 		account = self._account("A")
 		account.update({"append_to": "System Settings", "sender_field": "app_name"})
 
 		with self.assertRaisesRegex(frappe.ValidationError, "cannot append to System Settings"):
 			account.save()
 
-	def test_new_senders_accept_a_mapping_the_target_doctype_supports(self):
+	def test_append_action_accept_a_mapping_the_target_doctype_supports(self):
 		account = self._account("A")
 		account.update(
 			{"append_to": "Contact", "sender_field": "mobile_no", "sender_name_field": "first_name"}

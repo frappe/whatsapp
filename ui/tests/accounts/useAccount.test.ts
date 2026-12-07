@@ -125,7 +125,7 @@ describe("useAccount: saving", () => {
     expect("timestamp_field" in controller.doc).toBe(false);
   });
 
-  it("loads the mapping options of the saved New senders doctype", async () => {
+  it("loads the mapping options of the saved append action doctype", async () => {
     site({
       "frappe.client.save": ({ doc }) => ({ ...doc, append_to: "ToDo" }),
       [`${API}.get_append_field_options`]: ({ target_doctype, slot }) => [{ label: slot, value: `${target_doctype}.${slot}` }],
@@ -169,7 +169,7 @@ describe("useAccount: saving", () => {
   });
 });
 
-describe("useAccount: New senders", () => {
+describe("useAccount: append action", () => {
   it("clears the mappings and loads the options of a new append-to doctype", async () => {
     site({
       "frappe.client.get": () => account({ append_to: "ToDo", sender_field: "description" }),

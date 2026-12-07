@@ -232,7 +232,7 @@ The screen to draw is `homeScreen()` in `Settings/homeScreen.ts`.
 - **`app`**: the host's app, such as `"crm"`. Every tab then shows only the accounts that app
   owns, their templates and their Flows, and a new account belongs to the app without asking.
   Without it, the panel shows every account and the account form asks which app uses it.
-- **`showAppendActions`**: `false` hides the account's New senders section, for a host that
+- **`showAppendActions`**: `false` hides the account's Append action section, for a host that
   chooses `append_to` itself.
 - **`#header="{ title, dirty }"`**: replaces the panel's title and description on the tabs
   screen, for a host that draws its own heading. The primary button stays beside it. The default
@@ -305,7 +305,7 @@ menu and asks with `dialog.danger`, so the host mounts `<Dialogs />`.
 ### The account form
 
 `useAccount()` and `AccountForm` render one `WA Account`: its photo and number from Meta
-(read-only, at the top once known), the plain fields and New senders. New senders is the doctype
+(read-only, at the top once known), the plain fields and Append action. Append action is the doctype
 a new sender's chat is linked to (`append_to`), found by their number or created from four
 mappings: Phone number, Contact name, Message text and Message time. Changing the doctype blanks
 the mappings and loads their options (`controller.setAppendTo(doctype)`), so a host does not
@@ -344,7 +344,7 @@ value as "delete the stored token".
 #### Host settings
 
 A host that creates records for some doctypes itself (CRM its leads and deals, Helpdesk its
-tickets) lists them in its `hooks.py` (see [Managed doctypes](#managed-doctypes)). New senders
+tickets) lists them in its `hooks.py` (see [Managed doctypes](#managed-doctypes)). Append action
 does not offer those doctypes (`controller.managedDoctypes`); the host chooses them in its own
 control, which sets `controller.doc.append_to`.
 
@@ -1089,7 +1089,7 @@ exactly as they were.
 
 ### Managed doctypes
 
-A host that creates records from incoming messages itself, rather than through New senders'
+A host that creates records from incoming messages itself, rather than through Append action's
 field mapping, declares those doctypes:
 
 ```python

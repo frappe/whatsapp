@@ -62,11 +62,11 @@ const mappings: { slot: MappingSlot; label: () => string }[] = [
 		<slot name="settings" :doc="controller.doc" />
 
 		<div v-if="showAppendActions" class="mt-5 border-t border-outline-elevation-2 pt-5">
-			<div class="text-base-medium text-ink-gray-9">{{ __("New senders") }}</div>
+			<div class="text-base-medium text-ink-gray-9">{{ __("Append action") }}</div>
 			<p class="mt-1 text-p-sm text-ink-gray-6">
 				{{
 					__(
-						"Link a new sender's chat to the record with their number, or create one from these fields."
+						"Append messages from a new number to the record with that number, or to a new one made from these fields."
 					)
 				}}
 			</p>
