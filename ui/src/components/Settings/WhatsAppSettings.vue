@@ -21,6 +21,7 @@ import { useTemplateList } from "../Template/useTemplateList";
 import AccountPage from "./AccountPage.vue";
 import { builderChrome as translatedBuilderChrome, buttonChrome } from "./chromeTranslations";
 import FlowBuilderDialog from "./FlowBuilderDialog.vue";
+import { flowAccounts } from "./flowAccounts";
 import { homeScreen, type HomeScreen } from "./homeScreen";
 import SettingsForm from "./SettingsForm.vue";
 import { serverErrorMessage } from "../../utils/serverError";
@@ -35,7 +36,7 @@ const props = withDefaults(
 		headless?: boolean;
 		/** A Teleport target for the active tab's primary button, such as a phone action bar. */
 		actionsTarget?: string;
-		/** Shows the account's New senders section; a host that chooses `append_to` itself passes false. */
+		/** Shows the account's Append action section; a host that chooses `append_to` itself passes false. */
 		showAppendActions?: boolean;
 		/**
 		 * The host app, such as "crm". Every tab then shows only that app's accounts and their
@@ -101,6 +102,7 @@ const templates = useTemplateList(
 );
 const flows = shallowRef<FlowListSession | null>(null);
 const chosenFlowAccount = ref("");
+const flowBusinessIds = ref<string[] | null>(null);
 const settings = shallowRef<WhatsAppSettingsController | null>(null);
 const creatingFlow = ref(false);
 const openFlow = ref("");
@@ -121,15 +123,22 @@ const tabs = computed(() =>
 	].filter((t) => !permissions.value || can(t.doctype, "read"))
 );
 
-// Flows belong to one account's business; the first is shown unless another is chosen.
-const flowAccountOptions = computed(() =>
-	accounts.rows.map((row) => ({ label: row.account_name || row.name, value: row.name }))
-);
+const flowChoice = computed(() => flowAccounts(accounts.rows, flowBusinessIds.value));
+const flowAccountOptions = computed(() => flowChoice.value.options);
 const flowAccount = computed(() =>
 	flowAccountOptions.value.some((option) => option.value === chosenFlowAccount.value)
 		? chosenFlowAccount.value
-		: flowAccountOptions.value[0]?.value
+		: flowChoice.value.first
 );
+
+// Refetched as the shown list changes, so a first Flow created or synced brings the choice.
+watchEffect(() => {
+	if (tab.value !== "flows" || !flows.value?.loaded) return;
+	void flows.value.rows.length;
+	call<string[]>("whatsapp.whatsapp.flows.builder_reads.get_flow_business_ids").then(
+		(ids) => (flowBusinessIds.value = ids)
+	);
+});
 
 watchEffect(() => {
 	const account = flowAccount.value;

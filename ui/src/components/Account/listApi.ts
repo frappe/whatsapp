@@ -12,6 +12,7 @@ export const frappeAccountListApi: AccountListApi = {
         "account_name",
         "app",
         "phone_id",
+        "business_id",
         "display_phone_number",
         "profile_photo",
         "disabled",

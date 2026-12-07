@@ -5,7 +5,7 @@
 
 import type { MaybeRefOrGetter } from "vue";
 
-/** The four New senders mapping slots, each naming a field on `append_to`. */
+/** The four append action mapping slots, each naming a field on `append_to`. */
 export type MappingSlot =
   "message_field" | "sender_field" | "sender_name_field" | "timestamp_field";
 
@@ -81,13 +81,13 @@ export interface AccountController {
    */
   save(): Promise<string | null>;
   reload(): Promise<void>;
-  /** Sets New senders' doctype, blanks its four mappings and loads their options. */
+  /** Sets the append action's doctype, blanks its four mappings and loads their options. */
   setAppendTo(doctype: string | null): Promise<void>;
   /** Options for one slot on one doctype; empty until loaded. */
   optionsFor(doctype: string | undefined, slot: MappingSlot): FieldOption[];
   /**
    * Append-to doctypes the installed host apps create records for themselves (their
-   * `whatsapp_managed_doctypes` hook). The host's own settings choose them, so New senders
+   * `whatsapp_managed_doctypes` hook). The host's own settings choose them, so the append action
    * does not offer them.
    */
   managedDoctypes: string[];
@@ -104,7 +104,7 @@ export interface AccountController {
 
 export interface AccountFormProps {
   controller: AccountController;
-  /** Shows the New senders section; a host that chooses `append_to` itself passes false. */
+  /** Shows the Append action section; a host that chooses `append_to` itself passes false. */
   showAppendActions?: boolean;
   /** Shows the App field; a host that sets `app` itself passes false. */
   showApp?: boolean;
@@ -129,6 +129,7 @@ export interface AccountListRow {
   account_name?: string;
   app?: string;
   phone_id?: string;
+  business_id?: string;
   display_phone_number?: string;
   profile_photo?: string;
   disabled?: 0 | 1;
