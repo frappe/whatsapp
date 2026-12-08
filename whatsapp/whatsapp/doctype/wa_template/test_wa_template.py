@@ -419,6 +419,42 @@ class IntegrationTestTemplateLanguages(IntegrationTestCase):
 		)
 		self.assertEqual(status, "Approved")
 
+	def _synced_label(self) -> str:
+		return frappe.db.get_value(
+			"WA Template",
+			{"template_name": self.template_name, "whatsapp_account": self.account},
+			"template_label",
+		)
+
+	def test_a_synced_template_gets_a_readable_label(self):
+		self.template_name = f"order__shipped_{self.uid.lower()}"
+
+		_upsert_template(self._meta_payload("en_US", "Hello"), self.account)
+
+		self.assertEqual(self._synced_label(), f"Order shipped {self.uid.lower()}")
+
+	def test_sync_makes_a_raw_name_label_readable(self):
+		self.template_name = f"order_shipped_{self.uid.lower()}"
+		_upsert_template(self._meta_payload("en_US", "Hello"), self.account)
+		frappe.db.set_value(
+			"WA Template", {"template_name": self.template_name}, "template_label", self.template_name
+		)
+
+		_upsert_template(self._meta_payload("en_US", "Hello"), self.account)
+
+		self.assertEqual(self._synced_label(), f"Order shipped {self.uid.lower()}")
+
+	def test_sync_keeps_a_label_someone_chose(self):
+		self.template_name = f"order_shipped_{self.uid.lower()}"
+		_upsert_template(self._meta_payload("en_US", "Hello"), self.account)
+		frappe.db.set_value(
+			"WA Template", {"template_name": self.template_name}, "template_label", "Shipping update"
+		)
+
+		_upsert_template(self._meta_payload("en_US", "Hello"), self.account)
+
+		self.assertEqual(self._synced_label(), "Shipping update")
+
 
 class IntegrationTestGetSendableTemplates(WithoutHostAccessGuards, IntegrationTestCase):
 	"""Sendable means bound to the DocType, or unbound with no variables to resolve."""
