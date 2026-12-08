@@ -32,6 +32,14 @@ export function accountLayout(
                   readOnly: !controller.isNew,
                 },
                 { fieldname: "app_id", fieldtype: "Data", label: "App ID", placeholder: "Enter App ID" },
+                {
+                  fieldname: "display_phone_number",
+                  fieldtype: "Data",
+                  label: "Phone number",
+                  // Fetched from Meta after save, so a new account has none to show.
+                  hidden: !controller.doc.display_phone_number,
+                  readOnly: true,
+                },
               ],
             },
             {
