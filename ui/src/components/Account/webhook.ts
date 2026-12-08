@@ -12,7 +12,7 @@ export function credentialsChanged(before: WhatsAppAccount | null, after: WhatsA
 }
 
 /**
- * The account page's ⋯ menu, empty for an account without a Business ID. Unsubscribe shows only
+ * The account page's ⋯ menu, empty for an account without a Messaging ID. Unsubscribe shows only
  * once Meta has said the app is subscribed.
  */
 export function accountMenu(account: WhatsAppAccount, state: WebhookState | null): AccountAction[] {

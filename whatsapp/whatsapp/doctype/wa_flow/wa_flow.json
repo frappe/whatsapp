@@ -52,7 +52,7 @@
    "description": "The WhatsApp Business Account that owns the Flow. Every phone number of this business can use it.",
    "fieldname": "business_id",
    "fieldtype": "Data",
-   "label": "Business ID",
+   "label": "Messaging ID",
    "read_only": 1
   },
   {
@@ -147,7 +147,7 @@
  "in_create": 1,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-17 19:00:00.000000",
+ "modified": "2026-12-08 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "WhatsApp",
  "name": "WA Flow",

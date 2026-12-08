@@ -17,7 +17,6 @@ const USAGE_LABELS: Record<string, () => string> = {
 	"WA Message": () => __("Messages"),
 	"WA Profile": () => __("Contacts"),
 	"WA Template": () => __("Templates"),
-	"WA Log": () => __("Logs"),
 };
 
 const SKELETON_ROWS = 2;

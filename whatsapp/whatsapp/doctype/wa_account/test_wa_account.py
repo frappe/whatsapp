@@ -479,16 +479,30 @@ class IntegrationTestWAAccount(IntegrationTestCase):
 		for method in (subscribe_webhook, unsubscribe_webhook, ensure_webhook_subscription):
 			self.assertEqual(list(frappe.allowed_http_methods_for_whitelisted_func[method]), ["POST"])
 
-	def test_account_usage_counts_what_links_to_the_account(self):
+	def _log(self, account: str) -> str:
+		return (
+			frappe.get_doc(doctype="WA Log", level="Info", event_type="API", message="x", account=account)
+			.insert(ignore_permissions=True)
+			.name
+		)
+
+	def test_account_usage_counts_what_blocks_a_delete(self):
 		account = self._account("1")
-		frappe.get_doc(
-			doctype="WA Log", level="Info", event_type="API", message="x", account=account.name
-		).insert(ignore_permissions=True)
+		self._log(account.name)
 
 		usage = get_account_usage(account.name)
 
-		self.assertEqual(usage["WA Log"], 1)
+		self.assertNotIn("WA Log", usage)
 		self.assertEqual(usage["WA Message"], 0)
+
+	def test_logs_do_not_block_deleting_their_account(self):
+		account = self._account("1")
+		log = self._log(account.name)
+
+		frappe.delete_doc("WA Account", account.name)
+
+		self.assertFalse(frappe.db.exists("WA Account", account.name))
+		self.assertEqual(frappe.db.get_value("WA Log", log, "account"), account.name)
 
 	def test_settings_permissions_cover_every_tab(self):
 		permissions = get_settings_permissions()

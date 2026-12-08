@@ -116,7 +116,12 @@ function askDelete(row: TemplateListRow) {
 					<span class="lucide-search size-4 text-ink-gray-6" aria-hidden="true" />
 				</template>
 			</TextInput>
-			<Filter v-model="conditions" doctype="WA Template" :fields="FILTER_FIELDS" />
+			<!-- Filter has no icon-only form, so its label is hidden here, left for screen readers. -->
+			<div
+				class="flex shrink-0 [&_button>span.truncate]:sr-only [&_button:has(>span.truncate)]:px-1.5"
+			>
+				<Filter v-model="conditions" doctype="WA Template" :fields="FILTER_FIELDS" />
+			</div>
 			<!-- Meta owns approval, so a template's status moves only on a sync or a webhook. -->
 			<Button
 				v-if="canWrite"

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, provide } from "vue";
-import { Avatar, Combobox, ErrorMessage } from "frappe-ui";
+import { Combobox, ErrorMessage } from "frappe-ui";
 import { CommitKey, FormLayout, NO_COMMIT } from "@framework/ui/FormLayout";
 import { Link } from "@framework/ui";
 import { translate as __ } from "@framework/ui/utils/translate";
@@ -43,21 +43,6 @@ const mappings: { slot: MappingSlot; label: () => string }[] = [
 
 <template>
 	<div class="flex flex-col text-ink-gray-8">
-		<div
-			v-if="doc.display_phone_number || doc.profile_photo"
-			class="mb-5 flex items-center gap-3"
-		>
-			<Avatar size="xl" :image="doc.profile_photo" :label="doc.account_name || doc.name" />
-			<div class="flex min-w-0 flex-col gap-0.5">
-				<span class="truncate text-base-medium text-ink-gray-8">
-					{{ doc.account_name || doc.name }}
-				</span>
-				<span class="text-sm tabular-nums text-ink-gray-5">
-					{{ doc.display_phone_number }}
-				</span>
-			</div>
-		</div>
-
 		<FormLayout v-model:doc="controller.doc" :layout="layout" />
 		<slot name="settings" :doc="controller.doc" />
 
