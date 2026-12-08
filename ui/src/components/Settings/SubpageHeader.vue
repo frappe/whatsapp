@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Badge, Button } from "frappe-ui";
+import { Badge, Button, Spinner } from "frappe-ui";
 import { translate as __ } from "@framework/ui/utils/translate";
 import type { TemplateIndicator } from "../Template/types";
 
@@ -48,19 +48,17 @@ const emit = defineEmits<{ back: []; save: [] }>();
 		</div>
 		<div class="flex shrink-0 items-center gap-2">
 			<slot name="actions" />
-			<!-- Save grows by a spinner while it saves. An unseen copy, already that wide, sets the width, so nothing beside it moves. -->
-			<div v-if="showSave" class="grid">
-				<span class="invisible col-start-1 row-start-1" inert aria-hidden="true">
-					<Button variant="solid" loading :label="saveLabel || __('Save')" />
-				</span>
+			<!-- Button's loading state adds a spinner beside the label and widens it; the spinner covers the label instead, so nothing beside Save moves. -->
+			<div v-if="showSave" class="relative flex">
 				<Button
-					class="col-start-1 row-start-1"
 					variant="solid"
+					:class="saving && 'pointer-events-none !text-transparent'"
 					:disabled="saveDisabled"
-					:loading="saving"
+					:aria-busy="saving || undefined"
 					:label="saveLabel || __('Save')"
 					@click="emit('save')"
 				/>
+				<Spinner v-if="saving" class="absolute inset-0 m-auto size-4 text-ink-base" />
 			</div>
 			<slot name="menu" />
 		</div>
