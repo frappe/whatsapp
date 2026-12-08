@@ -24,9 +24,65 @@ A WA Template stores a **reference DocType**, and all variable values are resolv
 **Rationale:**
 - Sending a templated message requires only the reference document — callers do not pass a separate parameters dict.
 - One source of truth: the template definition declares both the variable names *and* where their values come from.
-- Append Actions, Server Scripts, and ad-hoc sends all share the same resolution path, so behavior is predictable.
+- Notifications, Server Scripts, and ad-hoc sends all share the same resolution path, so behavior is predictable.
 
 Consequence: a template cannot mix values from multiple unrelated DocTypes. If you need data from a related record, expose it through a field (or a virtual/fetched field) on the reference DocType.
+
+### A synced template gets a readable label
+
+Meta stores only a template's name, such as `order_shipped`. Sync gives a new template the label "Order shipped", and makes an older synced label readable while it is still the raw name. A label that differs from the name is kept.
+
+**Rationale:**
+- The label is what users pick a template by, and a raw name reads as an identifier.
+- A label that differs from the name was set by someone, so sync must not overwrite it.
+
+## Accounts
+
+### Each account belongs to one app
+
+A WA Account has an `app`, set when it is created. A record sends only from the numbers of its DocType's app. A DocType whose app owns no number, such as ToDo, sends from the `whatsapp` app's numbers.
+
+**Rationale:**
+- Two apps on one site, such as CRM and Helpdesk, have different numbers. A number shared through a site-wide default made CRM reply from Helpdesk's number.
+- A conversation (WA Profile) is tied to one account, so it never crosses apps.
+
+### The conversation is the WA Profile, linked to records
+
+A WA Profile is one customer number on one account. Its links connect it to records, and a record shows every message of its linked conversations, plus the messages filed under it. An incoming message carries no reference unless the owning app files it.
+
+**Rationale:**
+- A reference on each message splits one chat across records, for example across a lead and the deal it becomes.
+- Linking is generic: any app links its own records, with no app-specific fields here.
+
+### Linking a conversation needs read access to one of its records
+
+A send that links a number's conversation to a record checks that the user can read at least one record the conversation is already linked to. Links to deleted records do not count.
+
+**Rationale:**
+- A record shows the whole conversation, so linking would otherwise let a user read another record's messages by sending from a record of their own.
+- The check runs at send time because incoming messages carry no reference to filter on.
+
+### One default number per app, and only for a first message
+
+An app can mark one of its numbers as default (`is_default`). It is preselected for a first message when the app has several numbers. A conversation that already exists, and every reply, stays on its own number.
+
+**Rationale:**
+- A default only saves a click; it must never move a running conversation to another number.
+
+### One Append action target per account
+
+An account creates documents of one DocType (`append_to`) from new incoming numbers, as Email Account's Append To does. An app's account offers only that app's managed DocTypes.
+
+**Rationale:**
+- No real case needs several targets, and a single target keeps the mapping and the account form simple.
+
+### An account's profile photo is public
+
+The account's profile photo is saved as a public file.
+
+**Rationale:**
+- It is the business's own WhatsApp profile picture, which anyone who messages the number sees.
+- The number chooser shows it to users who cannot read WA Account.
 
 ## Flows
 

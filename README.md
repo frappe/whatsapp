@@ -76,8 +76,6 @@ Open **WA Settings** in Desk.
 | API Url | Defaults to `https://graph.facebook.com`. |
 | API Version | Defaults to `v26.0`. |
 
-Leave **Default Account** empty for now. The first account you create fills it in.
-
 ### 3. Register the webhook on Meta
 
 In the app's **WhatsApp > Configuration** page:
@@ -103,17 +101,18 @@ Open **WA Account > New** and fill in:
 | Field | Value |
 |---|---|
 | Account name | Any label. |
+| App | The installed app that uses this number, such as `crm` or `helpdesk`. Set once, when the account is created. |
 | Status | Active. |
 | App ID | From step 1. |
 | Messaging ID | The WhatsApp Business Account ID from step 1. |
 | Phone ID | The Phone Number ID from step 1. |
 | Access token | The system user token from step 1. Hidden after save. |
 
-- The first account saved becomes the **Default Account** in WA Settings. Later accounts
-  leave that choice alone.
+- After save, the account fetches its display phone number and profile photo from Meta.
 - **Auto Send Read Receipts** marks incoming messages as read on WhatsApp as they arrive.
-- **Append Actions** is optional automation, covered under
+- **Append action** is optional automation, covered under
   [Notifications and automation](#notifications-and-automation).
+- When an app has several numbers, one of them can be its **default**. See [Accounts](#accounts).
 
 Verifying the webhook in step 3 does not subscribe your app to the business account, and Meta
 sends no events until it is. After saving, use **⋯ > Check Webhook Subscription** on the account
@@ -125,7 +124,9 @@ form. It asks Meta which apps are subscribed and offers a **Subscribe** button i
 - **Several active accounts:** the daily job only logs that it found more than one. Sync each by
   hand: open the **WA Template** list, click **Sync from Meta** and pick the account.
 
-Each template arrives with its Meta status, and only **Approved** templates can be sent.
+Each template arrives with its Meta status, and only **Approved** templates can be sent. Meta
+has only the template's name, so sync gives it a readable label: `order_shipped` shows as
+"Order shipped". A label you change is kept on later syncs.
 
 ### 6. Send a first message
 
@@ -188,8 +189,21 @@ response payloads. Filtering the list on Level = Error is usually the fastest wa
 ### Accounts
 
 - Multiple WhatsApp Business Accounts on one site.
+- Each account belongs to one app (`app`). An app sends only from its own numbers, so CRM never
+  replies from Helpdesk's number. Records of a DocType whose app owns no number, such as ToDo,
+  send from the `whatsapp` app's numbers.
 - Incoming webhooks are matched to their account by `phone_number_id`.
-- A default account is used when a send does not name one.
+- A **WA Profile** is one conversation: one customer number on one account. Its links connect it
+  to records, and a record shows every message of its linked conversations, the whole history
+  included.
+- A send from a record decides the number by itself when it can: the conversation the record
+  already has with that number, or the app's only number. For a first message when the app has
+  several numbers, the user chooses. An app can mark one number as its **default** (`is_default`,
+  one per app), which is then chosen in advance. A reply always stays on its conversation's number.
+- Linking a number's conversation to a record needs `read` on one of the records it is already
+  linked to. Otherwise a user could read another record's conversation by sending from their own.
+- An account's profile photo is saved as a public file. It is the business's own WhatsApp
+  profile picture, and the number chooser shows it to users who cannot read accounts.
 
 ### Notifications and automation
 
@@ -197,8 +211,12 @@ response payloads. Filtering the list on Level = Error is usually the fastest wa
   template. See [WhatsApp notifications](#whatsapp-notifications) below.
 - **7 built-in Frappe Notifications:** message received, sent and failed, status updated,
   template approved and rejected, and Flow alert.
-- **Append Actions:** automatically create a linked document in another DocType when a message
-  comes in, goes out, or both. Configured per account.
+- **Append action:** create a document of one DocType when a new number messages an account,
+  as Email Account's Append To does. Each account has one target (`append_to`) and field
+  mappings for the sender's number and name, the message and its time. Incoming messages only.
+  A host app that creates such records itself lists those DocTypes as
+  `whatsapp_managed_doctypes` in its `hooks.py`, and an account then offers only its own app's
+  managed DocTypes.
 - **Server Scripts:** `WA Message` runs the standard Frappe lifecycle (`after_insert`,
   `on_update` and so on), so a Server Script can hook into it.
 
@@ -212,7 +230,7 @@ the customer" then needs no code:
    and event as usual.
 2. Choose a **WA Template**. It must be **Approved**, and if it has variables its
    reference DocType must be the notification's Document Type, since that document fills them.
-3. Optionally choose a **WA Account**. Blank uses the default account.
+3. Optionally choose a **WA Account**. Blank sends from the template's account.
 4. Add **Recipients** by document field or by role. A document field must hold a phone number;
    the owner and role recipients use each user's **Mobile No**.
 
@@ -461,7 +479,7 @@ the form, even when another record has the same phone number. It also gets the s
 `flow_template`, and `reply_to_message` points at the send. Then the button's Response actions run.
 
 A response that matches no send, for example to a Flow sent from WhatsApp Manager, is stored and
-shown. Its `flow` is empty, it goes through Append Actions like any incoming message, and it runs
+shown. Its `flow` is empty, it goes through the account's Append action like any incoming message, and it runs
 no Response actions. Its message text is "Form submitted", not a summary of the answers.
 
 A template button's token also names the button's index and Flow. If the template's button at
@@ -546,6 +564,7 @@ logic. They are host-agnostic: no host's DocTypes or roles appear in their signa
 | Endpoint | What it does |
 |---|---|
 | [`get_messages`](#get_messages) | Read the conversation attached to one or more documents. |
+| [`get_conversation`](#get_conversation) | Find which number a send from a record goes out on, or the numbers to choose from. |
 | [`send_message`](#send_message) | Send text or media. |
 | [`send_template`](#send_template) | Send an approved template. |
 | [`send_flow`](#send_flow) | Send a Flow as an interactive message. |
@@ -575,7 +594,8 @@ whatsapp.whatsapp.api.messages.get_messages(references)
 |---|---|
 | `references` | JSON list of `[doctype, docname]` pairs, for example `[["CRM Deal", "CRM-DEAL-0001"], ["CRM Lead", "CRM-LEAD-0007"]]`. |
 
-Returns the messages attached to those documents, oldest first, ready to render:
+Returns the messages attached to those documents, oldest first: the messages filed under them,
+and every message of a conversation (WA Profile) linked to them. They come ready to render:
 
 - reactions are folded onto the message they target,
 - template bodies are rendered with their parameters,
@@ -602,15 +622,29 @@ Sender display names are deliberately not returned. For a given conversation the
 single string the host already knows, so the host passes it to the UI instead of having it
 resolved per message.
 
+### `get_conversation`
+
+```
+whatsapp.whatsapp.api.messages.get_conversation(reference_doctype, reference_docname, to)
+```
+
+Returns `{"account": name}` when the number is already decided: the record has a conversation
+with `to`, or the record's app has only one number. Otherwise it returns
+`{"account": None, "accounts": [...], "default": name or None, "can_set_default": bool}`, and
+the user chooses one of `accounts` (name, display number, photo). `default` is the app's
+default number, a preselection the user can change. `can_set_default` is true for a user who
+can write WA Account.
+
 ### `send_message`
 
 ```
-whatsapp.whatsapp.api.messages.send_message(to, message, attach, content_type, reply_to, reference_doctype, reference_docname)
+whatsapp.whatsapp.api.messages.send_message(to, message, attach, content_type, reply_to, reference_doctype, reference_docname, account)
 ```
 
 | Parameter | Description |
 |---|---|
-| `to` | A `WA Profile` name or a raw phone number. A missing profile is created. Resolved against the default account. |
+| `to` | A `WA Profile` name or a raw phone number. A missing profile is created on the chosen account. |
+| `account` | Optional `WA Account` to send from. Needed only when [`get_conversation`](#get_conversation) leaves the choice to the user and the app has no default. It must be enabled and belong to the record's app. A reply goes out on the conversation of the message it quotes. |
 | `message` | The text, or the caption when `attach` is set. |
 | `attach` | Optional `file_url` of an existing Frappe `File` to send as media. |
 | `content_type` | `text` by default. With `attach`, one of `image`, `document`, `audio` or `video`. |
@@ -622,23 +656,23 @@ Returns the new message's name. Throws if both `message` and `attach` are empty.
 ### `send_template`
 
 ```
-whatsapp.whatsapp.api.messages.send_template(template, to, reference_doctype, reference_docname)
+whatsapp.whatsapp.api.messages.send_template(template, to, reference_doctype, reference_docname, account)
 ```
 
-Sends an approved template and returns the new message's name. `to` and the reference
-parameters behave as in `send_message`. The template's variables are resolved from the
-reference document.
+Sends an approved template and returns the new message's name. `to`, `account` and the
+reference parameters behave as in `send_message`. The template must belong to the account the
+message goes out on. Its variables are resolved from the reference document.
 
 ### `send_flow`
 
 ```
-whatsapp.whatsapp.api.messages.send_flow(flow, to, body, cta, screen, data, mode, reference_doctype, reference_docname)
+whatsapp.whatsapp.api.messages.send_flow(flow, to, body, cta, screen, data, mode, reference_doctype, reference_docname, account)
 ```
 
 | Parameter | Description |
 |---|---|
 | `flow` | The `WA Flow` name, which is Meta's Flow ID. |
-| `to` | As in `send_message`. |
+| `to`, `account` | As in `send_message`. |
 | `body` | The message text. Required. |
 | `cta` | The button text. `Open` by default. |
 | `screen` | Optional entry screen. Defaults to the Flow's first entry screen. |
@@ -662,12 +696,14 @@ its own message document, which `get_messages` folds back onto its target.
 ### `get_sendable_templates`
 
 ```
-whatsapp.whatsapp.doctype.wa_template.wa_template.get_sendable_templates(reference_doctype)
+whatsapp.whatsapp.doctype.wa_template.wa_template.get_sendable_templates(reference_doctype, reference_docname, filters, account)
 ```
 
 Returns the approved templates that can be sent from that DocType, with their buttons and
 variable mappings. A template qualifies when it is bound to the DocType, or when it is unbound
-and has no variables. A Flow button also carries its `flow_icon`.
+and has no variables. A Flow button also carries its `flow_icon`. `account` keeps only that
+account's templates, `filters` narrows the list further, and with `reference_docname` the
+header and body come back filled from that document.
 
 ### `create_template_and_push`
 
@@ -714,9 +750,10 @@ Not implemented yet. **P1** items should land before a stable public release.
 
 | Priority | Item | Details |
 |---|---|---|
-| P1 | Role-based permissions | Every DocType is System Manager only. Support agents and other non-admin users need per-role read/write on `WA Message`, `WA Profile` and `WA Template`. |
-| P1 | App screen entry | `add_to_apps_screen` in `hooks.py` is commented out, so the app has no entry point of its own in Desk. |
-| P2 | Webhook retry and recovery | If webhook processing throws midway, for example after the profile is created but before the message is inserted, partial state is left behind with no recovery path. |
+| P1 | Role-based permissions | Every DocType is System Manager only. The [Client API](#client-api) checks the reference document instead, so a host app's users can send and read from their records, but not in Desk. Support agents and other non-admin users need per-role read/write on `WA Message`, `WA Profile` and `WA Template`. |
+| P1 | Built-in notifications reach every System Manager | The standard Notifications for message received, sent, send failed and status updated have no condition and go to the System Manager role, so every admin gets an alert for every message and status change. They also name the conversation by its WA Profile ID, and most open nothing. They should go to the users of the records the conversation is linked to, and open that record. |
+| P2 | Scheduled template sync for several accounts | The daily job syncs templates only when there is one active account. With several it only logs that it found them, so templates stay stale until someone syncs from the settings panel. Flows already sync every active account daily. |
+| P2 | A failing message blocks its delivery | An error rolls back the whole webhook delivery and Meta retries it, and the duplicate check keeps the retry from saving messages twice. A message that fails every time fails the rest of its batch with it, until Meta stops retrying. Store the failed payload so it can be replayed and the rest saved. |
 | P2 | Auto-block failing profiles | Block a profile after N consecutive failed messages. |
 
 ### Messaging
@@ -726,7 +763,7 @@ Not implemented yet. **P1** items should land before a stable public release.
 | P2 | Media download on webhook | Incoming media keeps only metadata (`media_id`, `mime_type`, `media_url`); the file is never fetched. Pulling it into a Frappe `File` needs a background job plus a realtime update so the form reflects the download. Flow uploads (photos and documents) need it too. |
 | P2 | Manual "Mark as read" | Read receipts are automatic per account only. Add a button to mark a single incoming message as read. |
 | P2 | Send scheduling | Messages are sent immediately on submit. No delayed or time-zone-aware sends. |
-| P2 | Contact enrichment | `WA Profile` stores only the phone number and display name. No profile photo or other contact metadata from Meta. |
+| P2 | Contact enrichment | `WA Profile` stores only the phone number and display name. No profile photo or other contact metadata from Meta. Accounts already fetch their own number and photo. |
 | P3 | Location messages | Send and receive `latitude`, `longitude`, `name` and `address`. |
 | P3 | Order and catalog messages | Handle the `order` webhook type, send product catalog messages, upload catalogs to Meta and create catalog-based templates. |
 | P3 | Bulk sending | Send one template to many recipients. |
@@ -738,8 +775,8 @@ Not implemented yet. **P1** items should land before a stable public release.
 | Priority | Item | Details |
 |---|---|---|
 | P3 | Tech Provider login flow | Onboard an account through Meta's embedded signup instead of copying IDs and tokens by hand. |
-| P3 | Chat UI in Desk | A chat-style conversation view inside Frappe Desk. |
-| P3 | Template preview in Desk | A live mobile-style preview of how a template will look on WhatsApp. |
+| P3 | Chat UI in Desk | A chat-style conversation view inside Frappe Desk. Host apps already have one through [`@whatsapp/ui`](ui/README.md). |
+| P3 | Template preview in Desk | A live mobile-style preview on the WA Template form. `@whatsapp/ui`'s template page already has one (`TemplatePreview`). |
 
 ## Contributing
 
