@@ -395,6 +395,11 @@ def normalize_string(s: str) -> str:
 	return normalized_label.lower()
 
 
+def readable_label(template_name: str) -> str:
+	"""`order_shipped` as "Order shipped": the label a synced template shows, since Meta has only the name."""
+	return " ".join(template_name.replace("_", " ").split()).capitalize()
+
+
 def get_template_variables(s: str) -> list[str]:
 	if not s:
 		return []
@@ -505,6 +510,8 @@ def _upsert_template(template_data: dict, account_name: str) -> tuple[str, bool]
 		doc = frappe.get_doc("WA Template", existing[0])
 		doc.flags.from_sync = True
 		doc.whatsapp_account = account_name
+		if doc.template_label == parsed["template_name"]:
+			doc.template_label = readable_label(parsed["template_name"])
 		doc.status = parsed.get("status", "Pending")
 		doc.template_type = parsed["template_type"]
 		doc.header_type = parsed.get("header_type", "Text")
@@ -539,7 +546,7 @@ def _upsert_template(template_data: dict, account_name: str) -> tuple[str, bool]
 	doc = frappe.get_doc(
 		{
 			"doctype": "WA Template",
-			"template_label": parsed["template_name"],
+			"template_label": readable_label(parsed["template_name"]),
 			"template_name": parsed["template_name"],
 			"whatsapp_account": account_name,
 			"whatsapp_template_id": whatsapp_template_id,
