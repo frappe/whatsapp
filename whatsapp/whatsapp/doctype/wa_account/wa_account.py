@@ -26,7 +26,6 @@ ACCOUNT_LINK_FIELDS = {
 	"WA Message": "whatsapp_account",
 	"WA Profile": "whatsapp_account",
 	"WA Template": "whatsapp_account",
-	"WA Log": "account",
 }
 
 SETTINGS_DOCTYPES = ("WA Template", "WA Flow", "WA Account", "WA Settings")

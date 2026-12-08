@@ -208,7 +208,7 @@ extend_doctype_class = {"Notification": "whatsapp.whatsapp.notification_channel.
 # Ignore links to specified DocTypes when deleting documents
 # -----------------------------------------------------------
 
-# ignore_links_on_delete = ["Communication", "ToDo"]
+ignore_links_on_delete = ["WA Log"]
 
 # Request Events
 # ----------------

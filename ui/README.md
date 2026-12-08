@@ -259,10 +259,10 @@ server. Sync pulls each active account's templates from Meta.
 Enabled switch on each row. The switch saves
 at once: turning an account on needs no confirmation, turning it off asks first and lists what
 stops. If the save fails the switch goes back and a toast says why. A reader sees the switch but
-cannot change it. There is no default account: a conversation stays on the number it started
-from. An account that messages,
-contacts, templates or logs still link to cannot be deleted, so the panel lists what links to it
-and offers to disable it instead.
+cannot change it. "Set as default" makes a number its app's default for first messages; a
+conversation always stays on the number it started from. An account that messages,
+contacts or templates still link to cannot be deleted, so the panel lists what links to it
+and offers to disable it instead. Logs do not block a delete; they keep the account's name.
 
 **Account page**: Save stays in the header, inactive until something changes, with an Enabled
 switch to its left. On the page the switch is a field like any other: it makes the page unsaved
