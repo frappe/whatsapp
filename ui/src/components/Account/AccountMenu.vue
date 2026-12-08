@@ -40,7 +40,7 @@ async function check() {
 
 function askUnsubscribe() {
 	const consequence = __(
-		"Meta stops sending this WABA's webhooks to the site, so incoming messages and status updates stop arriving. Saving a new Business ID, App ID or token subscribes again."
+		"Meta stops sending this WABA's webhooks to the site, so incoming messages and status updates stop arriving. Saving a new Messaging ID, App ID or token subscribes again."
 	);
 	const shared = state.value?.shared_with.length
 		? __("These accounts share the WABA and stop receiving webhooks too: {0}", [

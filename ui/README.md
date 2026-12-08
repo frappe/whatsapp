@@ -271,8 +271,8 @@ starts enabled. The ⋯ menu has Check subscription. Meta sends an account's eve
 app is subscribed to its WhatsApp Business Account (WABA), so the menu also shows Unsubscribe
 from Meta, but only once Meta says the app is subscribed. The panel asks Meta about that in the
 background when the account opens; the menu shows a spinner only for a check or an unsubscribe
-the user started. An account without a Business ID has no menu. A save that creates the account
-or changes its Business ID, App ID or access token subscribes the app if it is not subscribed,
+the user started. An account without a Messaging ID has no menu. A save that creates the account
+or changes its Messaging ID, App ID or access token subscribes the app if it is not subscribed,
 and a toast says so or says why Meta refused. Any other save leaves the subscription as it is,
 so an unsubscribed account stays unsubscribed. Unsubscribing stops webhooks for every account on
 the same WABA, and the confirmation names them.

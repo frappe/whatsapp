@@ -39,8 +39,8 @@ export function accountLayout(
                 {
                   fieldname: "business_id",
                   fieldtype: "Data",
-                  label: "Business ID",
-                  placeholder: "Enter Business ID",
+                  label: "Messaging ID",
+                  placeholder: "Enter Messaging ID",
                 },
                 {
                   fieldname: "phone_id",

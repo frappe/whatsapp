@@ -105,7 +105,7 @@ Open **WA Account > New** and fill in:
 | Account name | Any label. |
 | Status | Active. |
 | App ID | From step 1. |
-| Business ID | The WhatsApp Business Account ID from step 1. |
+| Messaging ID | The WhatsApp Business Account ID from step 1. |
 | Phone ID | The Phone Number ID from step 1. |
 | Access token | The system user token from step 1. Hidden after save. |
 

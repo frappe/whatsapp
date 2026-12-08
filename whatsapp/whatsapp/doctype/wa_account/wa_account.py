@@ -313,7 +313,7 @@ def _account_with_waba(account: str):
 	account_doc = frappe.get_doc("WA Account", account)
 	account_doc.check_permission("write")
 	if not account_doc.business_id:
-		frappe.throw(_("Set the Business ID (WABA ID) first"))
+		frappe.throw(_("Set the Messaging ID (WABA ID) first"))
 	return account_doc
 
 

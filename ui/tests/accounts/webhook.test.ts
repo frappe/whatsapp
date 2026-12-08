@@ -40,7 +40,7 @@ describe("credentialsChanged", () => {
 describe("accountMenu", () => {
   const subscribed = { subscribed: true, subscribed_apps: [], shared_with: [] };
 
-  it("is empty until the account has a Business ID", () => {
+  it("is empty until the account has a Messaging ID", () => {
     expect(accountMenu(account({ business_id: "" }), null)).toEqual([]);
   });
 
