@@ -44,6 +44,8 @@ const props = withDefaults(
 		 * templates and Flows, and a new account belongs to it. Without it, everything shows.
 		 */
 		app?: string;
+		/** More tabs, drawn by the host in the `host-tab` slot. They edit `WA Settings`, so they share the Advanced tab's Save. */
+		hostTabs?: { value: string; label: string }[];
 	}>(),
 	{ initialTab: "templates", showAppendActions: true }
 );
@@ -55,6 +57,12 @@ defineSlots<{
 	"account-settings"?: (props: {
 		doc: WhatsAppAccount;
 		controller: AccountController;
+	}) => unknown;
+	/** The content of one of `hostTabs`, editing the same `WA Settings` as the Advanced tab. */
+	"host-tab"?: (props: {
+		tab: string;
+		settings: WhatsAppSettingsController;
+		canWrite: boolean;
 	}) => unknown;
 }>();
 
@@ -89,7 +97,7 @@ watchEffect(
 	{ flush: "post" }
 );
 
-const tab = ref<SettingsTab>(props.initialTab);
+const tab = ref<SettingsTab | string>(props.initialTab);
 const view = shallowRef<View>({ kind: "home" });
 const page = useTemplateRef<{
 	title: string;
@@ -137,8 +145,13 @@ const tabs = computed(() =>
 		{ value: "templates", label: __("Templates"), doctype: "WA Template" as const },
 		{ value: "flows", label: __("Flows"), doctype: "WA Flow" as const },
 		{ value: "accounts", label: __("Accounts"), doctype: "WA Account" as const },
+		...(props.hostTabs ?? []).map((t) => ({ ...t, doctype: "WA Settings" as const })),
 		{ value: "advanced", label: __("Advanced"), doctype: "WA Settings" as const },
 	].filter((t) => !permissions.value || can(t.doctype, "read"))
+);
+
+const onSettingsTab = computed(
+	() => tab.value === "advanced" || Boolean(props.hostTabs?.some((t) => t.value === tab.value))
 );
 
 const flowChoice = computed(() => flowAccounts(accounts.rows, flowBusinessIds.value));
@@ -166,13 +179,13 @@ watchEffect(() => {
 });
 
 watchEffect(() => {
-	if (tab.value === "advanced" && !settings.value) settings.value = useWhatsAppSettings();
+	if (onSettingsTab.value && !settings.value) settings.value = useWhatsAppSettings();
 });
 
 watchEffect(() => {
 	dirty.value =
 		view.value.kind === "home"
-			? tab.value === "advanced" && Boolean(settings.value?.isDirty)
+			? onSettingsTab.value && Boolean(settings.value?.isDirty)
 			: Boolean(page.value?.dirty);
 });
 
@@ -213,7 +226,7 @@ const primary = computed(() => {
 		};
 	if (tab.value === "accounts" && can("WA Account", "write"))
 		return { label: __("New"), icon: "lucide-plus", run: () => openAccount("") };
-	if (tab.value === "advanced" && settings.value?.isDirty)
+	if (onSettingsTab.value && settings.value?.isDirty)
 		return {
 			label: __("Save"),
 			icon: undefined,
@@ -465,6 +478,13 @@ defineExpose({ tab, view, title, saving, back, save, discard, newTemplate });
 							:can-write="can('WA Account', 'write')"
 							@open="openAccount"
 							@new="openAccount('')"
+						/>
+						<slot
+							v-else-if="settings && panel.value !== 'advanced'"
+							name="host-tab"
+							:tab="panel.value"
+							:settings="settings"
+							:can-write="can('WA Settings', 'write')"
 						/>
 						<SettingsForm
 							v-else-if="settings"
