@@ -1,3 +1,4 @@
+import { getFieldComponent } from "@framework/ui/fields";
 import type { FormLayoutSchema } from "@framework/ui/FormLayout";
 import type { AccountController } from "./types";
 
@@ -39,6 +40,8 @@ export function accountLayout(
                   // Fetched from Meta after save, so a new account has none to show.
                   hidden: !controller.doc.display_phone_number,
                   readOnly: true,
+                  // A read-only field draws as plain text; its own control draws it as a disabled input.
+                  ui: { component: getFieldComponent("Data") },
                 },
               ],
             },
