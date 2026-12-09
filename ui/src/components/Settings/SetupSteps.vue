@@ -24,14 +24,14 @@ const steps = [
 				:aria-current="step === item.value ? 'step' : undefined"
 			>
 				<span
-					class="grid size-5 place-items-center rounded-full text-xs"
-					:class="
-						step === item.value
-							? 'bg-surface-gray-7 text-ink-white'
-							: 'bg-surface-gray-2 text-ink-gray-6'
-					"
+					class="grid size-5 place-items-center rounded-full bg-surface-gray-2 text-xs text-ink-gray-6"
 				>
-					{{ item.value }}
+					<span
+						v-if="item.value < step"
+						class="lucide-check size-3"
+						aria-hidden="true"
+					/>
+					<template v-else>{{ item.value }}</template>
 				</span>
 				<Tooltip v-if="item.value < step" :text="__('Go back to edit')">
 					<button
