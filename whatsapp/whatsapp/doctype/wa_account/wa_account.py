@@ -164,6 +164,9 @@ class WAAccount(Document):
 		"""Not in on_trash: Frappe's link check runs after it and can still refuse the delete."""
 		if not self.business_id or frappe.db.exists("WA Account", {"business_id": self.business_id}):
 			return
+		# With no token, this site never subscribed the app, so there is nothing to stop.
+		if not self.get_password("access_token", raise_exception=False):
+			return
 
 		try:
 			_client_for(self).unsubscribe_app()

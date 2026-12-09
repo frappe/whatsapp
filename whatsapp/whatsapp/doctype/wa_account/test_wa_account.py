@@ -95,6 +95,16 @@ class IntegrationTestWAAccount(IntegrationTestCase):
 
 		self.assertFalse(frappe.db.exists("WA Account", account.name))
 
+	@patch("whatsapp.whatsapp.doctype.wa_account.wa_account._get_whatsapp_client")
+	def test_an_account_without_a_token_is_deleted_without_calling_meta(self, get_client):
+		account = self._account("A", access_token=None)
+		account.db_set("business_id", "waba_no_token")
+
+		account.delete()
+
+		self.assertFalse(frappe.db.exists("WA Account", account.name))
+		get_client.assert_not_called()
+
 	def test_app_must_be_installed(self):
 		with self.assertRaisesRegex(frappe.ValidationError, "not installed"):
 			self._account("A", app="no_such_app")
