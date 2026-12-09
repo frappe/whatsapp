@@ -198,6 +198,16 @@ def get_append_field_options(target_doctype: str = "", slot: str = "", txt: str 
 
 
 @frappe.whitelist()
+def get_append_fields(target_doctype: str) -> dict[str, list[dict]]:
+	"""The fields each append action picker can map to, for all four pickers at once."""
+	frappe.has_permission("WA Account", "write", throw=True)
+	frappe.has_permission(target_doctype, "read", throw=True)
+	return {
+		slot: field_options(target_doctype, fieldtypes) for slot, fieldtypes in APPEND_FIELD_TYPES.items()
+	}
+
+
+@frappe.whitelist()
 def get_managed_append_doctypes(app: str | None = None) -> list[str]:
 	"""Doctypes other apps create records for themselves; `app`'s own stay choosable in its account form."""
 	frappe.has_permission("WA Account", "read", throw=True)
