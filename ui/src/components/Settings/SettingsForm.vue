@@ -50,7 +50,7 @@ const layout = computed<FormLayoutSchema>(() => [
 							},
 							{
 								fieldname: "webhook_secret",
-								fieldtype: "Data",
+								fieldtype: "Password",
 								label: __("Webhook secret"),
 								description: __(
 									"Your Meta app's App Secret, used to check that webhooks come from Meta."

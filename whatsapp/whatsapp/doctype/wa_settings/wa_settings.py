@@ -14,7 +14,7 @@ class WASettings(Document):
 	if TYPE_CHECKING:
 		from frappe.types import DF
 
-		webhook_secret: DF.Data | None
+		webhook_secret: DF.Password | None
 		webhook_verify_token: DF.Data | None
 		whatsapp_api_url: DF.Data | None
 		whatsapp_api_version: DF.Data | None
