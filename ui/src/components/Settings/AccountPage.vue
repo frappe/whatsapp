@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 import { Button, LoadingIndicator, toast } from "frappe-ui";
 import { serverErrorMessage } from "../../utils/serverError";
 import { translate as __ } from "@framework/ui/utils/translate";
@@ -8,7 +8,10 @@ import AccountForm from "../Account/AccountForm.vue";
 import AccountMenu from "../Account/AccountMenu.vue";
 import { useAccount } from "../Account/useAccount";
 import type { AccountController, AccountListRow, WhatsAppAccount } from "../Account/types";
+import SetupSteps from "./SetupSteps.vue";
 import SubpageHeader from "./SubpageHeader.vue";
+import { useWhatsAppSettings } from "./useWhatsAppSettings";
+import WebhookSetup from "./WebhookSetup.vue";
 
 const props = defineProps<{
 	/** Empty for a new account, which the first save creates. */
@@ -22,6 +25,8 @@ const props = defineProps<{
 	/** The panel's host renders the back button and Save itself, on a phone. */
 	headless?: boolean;
 	actionsTarget?: string;
+	/** The site's first account: a second step sets up Meta's webhook, and Create saves both. */
+	setup?: boolean;
 }>();
 const emit = defineEmits<{ back: []; created: [name: string] }>();
 defineSlots<{
@@ -36,19 +41,56 @@ const account = useAccount({
 // From the prop, not the controller: a created account leaves this page, so until then the
 // header stays the new account's.
 const isNew = computed(() => !props.name);
-const title = computed(() => props.name || __("New account"));
+const step = ref<1 | 2>(1);
+const settings = props.setup ? useWhatsAppSettings() : null;
+const onSetupStep = computed(() => Boolean(settings) && step.value === 2);
+const title = computed(() =>
+	onSetupStep.value ? __("Connect to Meta") : props.name || __("New account")
+);
+const saveLabel = computed(() => {
+	if (settings) return step.value === 1 ? __("Next") : __("Create");
+	return isNew.value ? __("Create") : __("Save");
+});
+const saveDisabled = computed(() => {
+	if (account.loading) return true;
+	if (!settings) return !account.isDirty && !isNew.value;
+	if (step.value === 1) return settings.loading || !account.doc.phone_id;
+	return !settings.doc.webhook_verify_token || !settings.doc.webhook_secret;
+});
 const loadFailed = computed(() => Boolean(account.error) && !account.isNew && !account.doc.name);
 const editable = computed(() => props.canWrite && !loadFailed.value);
 // A new account starts enabled, so the switch waits until there is an account to disable.
 const showEnabled = computed(() => !isNew.value && !loadFailed.value);
 
 async function save() {
+	if (settings && step.value === 1) return next(settings);
+	if (settings?.isDirty && !(await settings.save())) return false;
 	const wasNew = account.isNew;
 	const saved = await account.save();
 	if (!saved) return false;
 	toast.success(wasNew ? __("Account created") : __("Account updated"));
 	reportSubscription();
 	if (wasNew) emit("created", saved);
+	return true;
+}
+
+/** Opens the webhook step, with a verify token made for the admin when the site has none. */
+function next(setup: NonNullable<typeof settings>) {
+	setup.doc.webhook_verify_token ||= randomToken();
+	step.value = 2;
+	return false;
+}
+
+/** Hex, from `getRandomValues`, which works where `randomUUID` needs HTTPS. */
+function randomToken() {
+	const bytes = crypto.getRandomValues(new Uint8Array(12));
+	return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/** Step 2 goes back to step 1; true when it did, so the panel stays on this page. */
+function back() {
+	if (!onSetupStep.value) return false;
+	step.value = 1;
 	return true;
 }
 
@@ -61,9 +103,10 @@ function reportSubscription() {
 
 defineExpose({
 	title,
-	dirty: computed(() => editable.value && account.isDirty),
-	saving: computed(() => account.saving),
+	dirty: computed(() => editable.value && (account.isDirty || Boolean(settings?.isDirty))),
+	saving: computed(() => account.saving || Boolean(settings?.saving)),
 	save,
+	back,
 	discard: () => account.reload(),
 });
 </script>
@@ -76,10 +119,10 @@ defineExpose({
 			:title="title"
 			:indicator="account.isDirty && !isNew ? { label: 'Not Saved', theme: 'amber' } : null"
 			:show-save="editable"
-			:save-disabled="account.loading || (!account.isDirty && !isNew)"
-			:saving="account.saving"
-			:save-label="isNew ? __('Create') : __('Save')"
-			@back="emit('back')"
+			:save-disabled="saveDisabled"
+			:saving="account.saving || settings?.saving"
+			:save-label="saveLabel"
+			@back="back() || emit('back')"
 			@save="save"
 		>
 			<template v-if="!headless" #actions>
@@ -94,6 +137,7 @@ defineExpose({
 				<AccountMenu v-if="editable && !isNew" :controller="account" />
 			</template>
 		</SubpageHeader>
+		<SetupSteps v-if="settings" v-model="step" />
 		<div v-if="account.loading" class="flex flex-1 items-center justify-center">
 			<LoadingIndicator class="size-6" />
 		</div>
@@ -115,7 +159,13 @@ defineExpose({
 			<div v-if="headless && showEnabled" class="flex">
 				<AccountEnabledSwitch :controller="account" :read-only="!canWrite" />
 			</div>
+			<WebhookSetup
+				v-if="settings && onSetupStep"
+				:settings="settings"
+				:app-id="account.doc.app_id"
+			/>
 			<AccountForm
+				v-else
 				:controller="account"
 				:show-append-actions="showAppendActions"
 				:show-app="!app"
