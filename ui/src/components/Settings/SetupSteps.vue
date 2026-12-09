@@ -24,7 +24,12 @@ const steps = [
 				:aria-current="step === item.value ? 'step' : undefined"
 			>
 				<span
-					class="grid size-5 place-items-center rounded-full bg-surface-gray-2 text-xs text-ink-gray-6"
+					class="grid size-5 place-items-center rounded-full text-xs"
+					:class="
+						step === item.value
+							? 'bg-surface-gray-10 text-ink-base'
+							: 'bg-surface-gray-2 text-ink-gray-6'
+					"
 				>
 					<span
 						v-if="item.value < step"
