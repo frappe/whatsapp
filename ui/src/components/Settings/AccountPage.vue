@@ -6,6 +6,7 @@ import { translate as __ } from "@framework/ui/utils/translate";
 import AccountEnabledSwitch from "../Account/AccountEnabledSwitch.vue";
 import AccountForm from "../Account/AccountForm.vue";
 import AccountMenu from "../Account/AccountMenu.vue";
+import { REQUIRED_FIELDS } from "../Account/accountLayout";
 import { useAccount } from "../Account/useAccount";
 import type { AccountController, AccountListRow, WhatsAppAccount } from "../Account/types";
 import SetupSteps from "./SetupSteps.vue";
@@ -51,10 +52,11 @@ const saveLabel = computed(() => {
 	if (settings) return step.value === 1 ? __("Next") : __("Create");
 	return isNew.value ? __("Create") : __("Save");
 });
+const missingField = computed(() => REQUIRED_FIELDS.some((field) => !account.doc[field]));
 const saveDisabled = computed(() => {
-	if (account.loading) return true;
+	if (account.loading || missingField.value) return true;
 	if (!settings) return !account.isDirty && !isNew.value;
-	if (step.value === 1) return settings.loading || !account.doc.phone_id;
+	if (step.value === 1) return settings.loading;
 	return !settings.doc.webhook_verify_token || !settings.doc.webhook_secret;
 });
 const loadFailed = computed(() => Boolean(account.error) && !account.isNew && !account.doc.name);
