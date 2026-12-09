@@ -1,3 +1,4 @@
+import { getFieldComponent } from "@framework/ui/fields";
 import type { FormLayoutSchema } from "@framework/ui/FormLayout";
 import type { AccountController } from "./types";
 
@@ -32,6 +33,16 @@ export function accountLayout(
                   readOnly: !controller.isNew,
                 },
                 { fieldname: "app_id", fieldtype: "Data", label: "App ID", placeholder: "Enter App ID" },
+                {
+                  fieldname: "display_phone_number",
+                  fieldtype: "Data",
+                  label: "Phone number",
+                  // Fetched from Meta after save, so a new account has none to show.
+                  hidden: !controller.doc.display_phone_number,
+                  readOnly: true,
+                  // A read-only field draws as plain text; its own control draws it as a disabled input.
+                  ui: { component: getFieldComponent("Data") },
+                },
               ],
             },
             {
@@ -39,8 +50,8 @@ export function accountLayout(
                 {
                   fieldname: "business_id",
                   fieldtype: "Data",
-                  label: "Business ID",
-                  placeholder: "Enter Business ID",
+                  label: "Messaging ID",
+                  placeholder: "Enter Messaging ID",
                 },
                 {
                   fieldname: "phone_id",
