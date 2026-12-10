@@ -10,7 +10,7 @@ import frappe
 from whatsapp.whatsapp.api.messages import get_messages, send_flow, send_template
 from whatsapp.whatsapp.doctype.wa_message.wa_message import WAMessage
 from whatsapp.whatsapp.flows.flow_json_fixtures import DEAL_FEEDBACK, LEAD_QUALIFICATION
-from whatsapp.whatsapp.flows.meta_fixtures import messages_payload, nfm_reply
+from whatsapp.whatsapp.flows.meta_fixtures import messages_payload, nfm_reply, set_webhook_secret
 from whatsapp.whatsapp.flows.template_fixtures import flow_button, template_doc
 from whatsapp.whatsapp.flows.test_send import FlowSendCase
 from whatsapp.whatsapp.webhook import handler
@@ -31,7 +31,7 @@ class FlowResponseCase(FlowSendCase):
 
 	def setUp(self):
 		super().setUp()
-		frappe.db.set_single_value("WA Settings", "webhook_secret", "")
+		set_webhook_secret("")
 		self.client.send_message.side_effect = lambda payload: {
 			"messages": [{"id": f"wamid.{secrets.token_hex(8)}"}]
 		}

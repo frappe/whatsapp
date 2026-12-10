@@ -48,7 +48,7 @@ export interface WhatsAppAccount {
   [key: string]: unknown;
 }
 
-/** One entry from `get_append_field_options`, in the shape Combobox takes. */
+/** One entry from `get_append_fields`, in the shape Combobox takes. */
 export interface FieldOption {
   label: string;
   value: string;
@@ -81,8 +81,10 @@ export interface AccountController {
    */
   save(): Promise<string | null>;
   reload(): Promise<void>;
-  /** Sets the append action's doctype, blanks its four mappings and loads their options. */
-  setAppendTo(doctype: string | null): Promise<void>;
+  /** Sets the append action's doctype and blanks its four mappings. */
+  setAppendTo(doctype: string | null): void;
+  /** Loads the four mapping options of `doctype` in one call; a loaded doctype is not asked again. */
+  loadOptions(doctype: string): Promise<void>;
   /** Options for one slot on one doctype; empty until loaded. */
   optionsFor(doctype: string | undefined, slot: MappingSlot): FieldOption[];
   /**

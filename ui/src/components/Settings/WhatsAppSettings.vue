@@ -105,6 +105,8 @@ const page = useTemplateRef<{
 	saving: boolean;
 	save(): Promise<boolean>;
 	discard(): Promise<void>;
+	/** A page with steps goes back a step; true when it did. */
+	back?(): boolean;
 }>("page");
 
 const permissions = ref<SettingsPermissions | null>(knownPermissions);
@@ -259,6 +261,7 @@ function home() {
 
 /** Back to the list the page came from, asking first when that drops unsaved changes. */
 function back() {
+	if (page.value?.back?.()) return;
 	if (!page.value?.dirty || view.value.kind === "home") return home();
 	(document.activeElement as HTMLElement | null)?.blur();
 	dialog.confirm({
@@ -340,6 +343,7 @@ defineExpose({ tab, view, title, saving, back, save, discard, newTemplate });
 			:can-write="can('WA Account', 'write')"
 			:show-append-actions="showAppendActions"
 			:app="app"
+			:setup="!view.name && screen === 'setup'"
 			:headless="headless"
 			:actions-target="actionsTarget"
 			@back="back"

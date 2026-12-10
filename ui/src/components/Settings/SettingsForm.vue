@@ -1,18 +1,16 @@
 <script setup lang="ts">
 import { computed, provide } from "vue";
-import { Button, ErrorMessage, LoadingIndicator, TextInput, toast } from "frappe-ui";
+import { ErrorMessage, LoadingIndicator } from "frappe-ui";
 import { CommitKey, FormLayout, NO_COMMIT } from "@framework/ui/FormLayout";
 import type { FormLayoutSchema } from "@framework/ui/FormLayout";
 import { translate as __ } from "@framework/ui/utils/translate";
 import { serverErrorMessage } from "../../utils/serverError";
-import type { WhatsAppSettingsController } from "./useWhatsAppSettings";
+import CopyField from "../common/CopyField.vue";
+import { WEBHOOK_URL, type WhatsAppSettingsController } from "./useWhatsAppSettings";
 
 const props = defineProps<{ controller: WhatsAppSettingsController; canWrite?: boolean }>();
 
 provide(CommitKey, NO_COMMIT);
-
-const WEBHOOK_PATH = "/api/method/whatsapp.whatsapp.webhook.handler";
-const webhookUrl = `${window.location.origin}${WEBHOOK_PATH}`;
 
 const layout = computed<FormLayoutSchema>(() => [
 	{
@@ -50,7 +48,7 @@ const layout = computed<FormLayoutSchema>(() => [
 							},
 							{
 								fieldname: "webhook_secret",
-								fieldtype: "Data",
+								fieldtype: "Password",
 								label: __("Webhook secret"),
 								description: __(
 									"Your Meta app's App Secret, used to check that webhooks come from Meta."
@@ -64,15 +62,6 @@ const layout = computed<FormLayoutSchema>(() => [
 		],
 	},
 ]);
-
-async function copyUrl() {
-	try {
-		await navigator.clipboard.writeText(webhookUrl);
-		toast.success(__("Webhook URL copied"));
-	} catch {
-		toast.error(__("Couldn't copy. Select the URL and copy it instead."));
-	}
-}
 </script>
 
 <template>
@@ -82,10 +71,7 @@ async function copyUrl() {
 	<div v-else class="flex flex-col gap-6 text-ink-gray-8">
 		<div class="flex flex-col gap-1.5">
 			<span class="text-xs text-ink-gray-5">{{ __("Callback URL") }}</span>
-			<div class="flex items-center gap-2">
-				<TextInput class="min-w-0 flex-1" :model-value="webhookUrl" readonly />
-				<Button icon-left="lucide-copy" :label="__('Copy')" @click="copyUrl" />
-			</div>
+			<CopyField :model-value="WEBHOOK_URL" :label="__('Callback URL')" />
 			<p class="text-p-sm text-ink-gray-5">
 				{{
 					__(

@@ -64,7 +64,7 @@ def _receive() -> str:
 	payload = frappe.local.form_dict
 
 	settings = frappe.get_single("WA Settings")
-	secret = settings.get("webhook_secret")
+	secret = settings.get_password("webhook_secret", raise_exception=False)
 	if secret:
 		try:
 			_verify_signature(secret)

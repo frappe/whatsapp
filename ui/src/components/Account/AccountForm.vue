@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, provide } from "vue";
+import { computed, provide, watch } from "vue";
 import { Combobox, ErrorMessage } from "frappe-ui";
 import { CommitKey, FormLayout, NO_COMMIT } from "@framework/ui/FormLayout";
 import { Link } from "@framework/ui";
@@ -39,6 +39,13 @@ const mappings: { slot: MappingSlot; label: () => string }[] = [
 	{ slot: "message_field", label: () => __("Message text") },
 	{ slot: "timestamp_field", label: () => __("Message time") },
 ];
+
+// A host that hides the append action never needs its options.
+watch(
+	() => props.showAppendActions && doc.value.append_to,
+	(doctype) => doctype && props.controller.loadOptions(doctype),
+	{ immediate: true }
+);
 </script>
 
 <template>

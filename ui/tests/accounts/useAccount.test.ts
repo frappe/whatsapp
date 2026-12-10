@@ -34,7 +34,7 @@ function site(answers: Record<string, Answer> = {}) {
     "frappe.client.save": ({ doc }) => ({ ...doc, modified: "2026-12-02 10:00:00" }),
     "frappe.client.insert": ({ doc }) => ({ ...doc, name: doc.account_name, modified: "2026-12-02 10:00:00" }),
     [`${API}.get_managed_append_doctypes`]: () => [],
-    [`${API}.get_append_field_options`]: () => [],
+    [`${API}.get_append_fields`]: () => ({}),
     [`${API}.check_webhook_subscription`]: () => SUBSCRIBED,
     [`${API}.ensure_webhook_subscription`]: () => ({ ...SUBSCRIBED, action: "subscribed" }),
     [`${API}.unsubscribe_webhook`]: () => ({ ...SUBSCRIBED, subscribed: false }),
@@ -125,19 +125,6 @@ describe("useAccount: saving", () => {
     expect("timestamp_field" in controller.doc).toBe(false);
   });
 
-  it("loads the mapping options of the saved append action doctype", async () => {
-    site({
-      "frappe.client.save": ({ doc }) => ({ ...doc, append_to: "ToDo" }),
-      [`${API}.get_append_field_options`]: ({ target_doctype, slot }) => [{ label: slot, value: `${target_doctype}.${slot}` }],
-    });
-    const controller = await loaded();
-    controller.doc.account_name = "Renamed";
-
-    await controller.save();
-
-    expect(controller.optionsFor("ToDo", "sender_field")).toEqual([{ label: "sender_field", value: "ToDo.sender_field" }]);
-  });
-
   it("creates a new account without a load in between", async () => {
     const controller = useAccount();
     const loading = record(() => controller.loading);
@@ -180,18 +167,34 @@ describe("useAccount: append action", () => {
     expect(controller.managedDoctypes).toEqual(["HD Ticket"]);
   });
 
-  it("clears the mappings and loads the options of a new append-to doctype", async () => {
-    site({
-      "frappe.client.get": () => account({ append_to: "ToDo", sender_field: "description" }),
-      [`${API}.get_append_field_options`]: ({ target_doctype, slot }) => [{ label: slot, value: `${target_doctype}.${slot}` }],
-    });
+  it("clears the mappings of a new append-to doctype", async () => {
+    site({ "frappe.client.get": () => account({ append_to: "ToDo", sender_field: "description" }) });
     const controller = await loaded();
 
-    await controller.setAppendTo("Note");
+    controller.setAppendTo("Note");
 
     expect(controller.doc.append_to).toBe("Note");
     expect(controller.doc.sender_field).toBe("");
-    expect(controller.optionsFor("Note", "message_field")).toEqual([{ label: "message_field", value: "Note.message_field" }]);
+  });
+
+  it("loads no options by itself, and all four pickers in one call when asked", async () => {
+    site({
+      "frappe.client.get": () => account({ append_to: "ToDo" }),
+      [`${API}.get_append_fields`]: ({ target_doctype }) => ({
+        sender_field: [{ label: "mobile", value: `${target_doctype}.mobile` }],
+        message_field: [{ label: "body", value: `${target_doctype}.body` }],
+      }),
+    });
+    const controller = await loaded();
+    const optionCalls = () => vi.mocked(call).mock.calls.filter(([method]) => method === `${API}.get_append_fields`);
+    expect(optionCalls()).toHaveLength(0);
+
+    await Promise.all([controller.loadOptions("ToDo"), controller.loadOptions("ToDo")]);
+    await controller.loadOptions("ToDo");
+
+    expect(optionCalls()).toHaveLength(1);
+    expect(controller.optionsFor("ToDo", "message_field")).toEqual([{ label: "body", value: "ToDo.body" }]);
+    expect(controller.optionsFor("ToDo", "timestamp_field")).toEqual([]);
   });
 });
 

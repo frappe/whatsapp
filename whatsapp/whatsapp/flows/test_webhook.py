@@ -13,6 +13,7 @@ from whatsapp.whatsapp.flows.meta_fixtures import (
 	FlowMetaCase,
 	business_id,
 	endpoint_error_rate,
+	set_webhook_secret,
 	status_change,
 	version_expiry_warning,
 	webhook_payload,
@@ -30,7 +31,7 @@ def _digest(raw: str) -> str:
 class IntegrationTestFlowWebhook(FlowMetaCase):
 	def setUp(self):
 		super().setUp()
-		frappe.db.set_single_value("WA Settings", "webhook_secret", SECRET)
+		set_webhook_secret(SECRET)
 		self.business_id = business_id(self.account)
 		self.notify = self.start_patch(NOTIFY)
 
@@ -62,7 +63,7 @@ class IntegrationTestFlowWebhook(FlowMetaCase):
 		)
 
 	def test_flow_events_are_ignored_with_a_warning_without_a_webhook_secret(self):
-		frappe.db.set_single_value("WA Settings", "webhook_secret", "")
+		set_webhook_secret("")
 		self.make_flow("3011")
 		self.meta.add("3012", "Created on Meta", status="DRAFT")
 

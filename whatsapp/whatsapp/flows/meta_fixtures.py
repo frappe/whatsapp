@@ -15,6 +15,13 @@ from whatsapp.whatsapp.flows.flow_json_fixtures import DEAL_FEEDBACK
 CLIENT = "whatsapp.whatsapp.doctype.wa_template.wa_template.WhatsApp"
 
 
+def set_webhook_secret(secret: str) -> None:
+	"""Save the secret through WA Settings, so it lands in the encrypted store as an admin's would."""
+	settings = frappe.get_single("WA Settings")
+	settings.webhook_secret = secret
+	settings.save(ignore_permissions=True)
+
+
 def flow_row(flow_id: str, name: str, status: str = "DRAFT") -> dict:
 	return {
 		"id": flow_id,

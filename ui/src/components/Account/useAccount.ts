@@ -15,7 +15,7 @@ import { serverErrorMessage } from "../../utils/serverError";
 
 const DOCTYPE = "WA Account";
 const ACCOUNT_API = "whatsapp.whatsapp.doctype.wa_account.wa_account";
-const OPTIONS_API = `${ACCOUNT_API}.get_append_field_options`;
+const OPTIONS_API = `${ACCOUNT_API}.get_append_fields`;
 
 export function emptyAccount(defaults: Partial<WhatsAppAccount> = {}): WhatsAppAccount {
   return {
@@ -51,50 +51,34 @@ export function useAccount(options: UseAccountOptions = {}): AccountController {
     { immediate: true }
   );
 
-  const fieldOptions = reactive(new Map<string, FieldOption[]>());
+  const fieldOptions = reactive(new Map<string, Record<MappingSlot, FieldOption[]>>());
   const pendingOptions = new Map<string, Promise<void>>();
 
   const isNew = computed(() => !docName.value);
   const isDirty = computed(() => JSON.stringify(doc.value) !== loadedJson.value);
 
-  function optionsKey(doctype: string, slot: MappingSlot) {
-    return `${doctype}:${slot}`;
-  }
-
   function optionsFor(doctype: string | undefined, slot: MappingSlot): FieldOption[] {
     if (!doctype) return [];
-    return fieldOptions.get(optionsKey(doctype, slot)) ?? [];
+    return fieldOptions.get(doctype)?.[slot] ?? [];
   }
 
-  function loadSlotOptions(doctype: string, slot: MappingSlot): Promise<void> {
-    const key = optionsKey(doctype, slot);
-    if (fieldOptions.has(key)) return Promise.resolve();
-    const pending = pendingOptions.get(key);
+  function loadOptions(doctype: string): Promise<void> {
+    if (fieldOptions.has(doctype)) return Promise.resolve();
+    const pending = pendingOptions.get(doctype);
     if (pending) return pending;
 
-    const request = call<FieldOption[]>(OPTIONS_API, {
-      target_doctype: doctype,
-      slot,
-    })
-      .then((rows) => {
-        fieldOptions.set(key, rows);
+    const request = call<Record<MappingSlot, FieldOption[]>>(OPTIONS_API, { target_doctype: doctype })
+      .then((options) => {
+        fieldOptions.set(doctype, options);
       })
-      .finally(() => pendingOptions.delete(key));
-    pendingOptions.set(key, request);
+      .finally(() => pendingOptions.delete(doctype));
+    pendingOptions.set(doctype, request);
     return request;
-  }
-
-  async function loadOptions(doctype: string) {
-    await Promise.all(MAPPING_SLOTS.map((slot) => loadSlotOptions(doctype, slot)));
   }
 
   function adopt(account: WhatsAppAccount) {
     doc.value = account;
     loadedJson.value = JSON.stringify(account);
-  }
-
-  function loadAppendToOptions(account: WhatsAppAccount) {
-    return account.append_to ? loadOptions(account.append_to) : Promise.resolve();
   }
 
   async function reload() {
@@ -110,7 +94,6 @@ export function useAccount(options: UseAccountOptions = {}): AccountController {
       // A slower load for a name the host has since moved on from must not win.
       if (docName.value !== name) return;
       adopt(account);
-      await loadAppendToOptions(account);
     } catch (e) {
       if (docName.value === name) error.value = e;
     } finally {
@@ -134,7 +117,6 @@ export function useAccount(options: UseAccountOptions = {}): AccountController {
       docName.value = saved.name!;
       // Adopted in place of a reload, so the form stays on screen and only Save shows the wait.
       adopt(withoutNulls(saved));
-      await loadAppendToOptions(doc.value);
       if (subscribe && doc.value.business_id) await ensureWebhook();
       return docName.value;
     } catch (e) {
@@ -176,10 +158,9 @@ export function useAccount(options: UseAccountOptions = {}): AccountController {
     }
   }
 
-  async function setAppendTo(doctype: string | null) {
+  function setAppendTo(doctype: string | null) {
     doc.value.append_to = doctype ?? "";
     for (const slot of MAPPING_SLOTS) doc.value[slot] = "";
-    if (doc.value.append_to) await loadOptions(doc.value.append_to);
   }
 
   watch(
@@ -203,6 +184,7 @@ export function useAccount(options: UseAccountOptions = {}): AccountController {
     save,
     reload,
     setAppendTo,
+    loadOptions,
     optionsFor,
     managedDoctypes,
     webhook,
