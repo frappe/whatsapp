@@ -48,7 +48,7 @@ def _verify() -> Response:
 	token = frappe.form_dict.get("hub.verify_token")
 	challenge = frappe.form_dict.get("hub.challenge")
 
-	if mode != "subscribe" or not token or not challenge:
+	if mode != "subscribe" or not token or not isinstance(token, str) or not challenge:
 		return Response("invalid request", status=403, mimetype="text/plain")
 
 	expected = frappe.db.get_single_value("WA Settings", "webhook_verify_token") or ""

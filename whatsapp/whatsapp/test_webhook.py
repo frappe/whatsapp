@@ -130,6 +130,16 @@ class TestWebhookNotifications(IntegrationTestCase):
 
 		self.assertEqual(handler().status_code, 403)
 
+	def test_handler_get_verification_rejects_a_token_that_is_not_text(self):
+		frappe.db.set_single_value("WA Settings", "webhook_verify_token", "1")
+
+		frappe.local.form_dict = frappe._dict(
+			{"hub.mode": "subscribe", "hub.verify_token": 1, "hub.challenge": "challenge_abc"}
+		)
+		self._bind_request("GET")
+
+		self.assertEqual(handler().status_code, 403)
+
 	def test_handler_get_verification_rejects_any_token_when_none_is_set(self):
 		frappe.db.set_single_value("WA Settings", "webhook_verify_token", "")
 
