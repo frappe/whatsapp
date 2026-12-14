@@ -3,18 +3,24 @@
 
 import json
 import secrets
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import frappe
 
 from whatsapp.whatsapp.api.messages import get_messages, send_flow, send_template
 from whatsapp.whatsapp.doctype.wa_message.wa_message import WAMessage
 from whatsapp.whatsapp.flows.flow_json_fixtures import DEAL_FEEDBACK, LEAD_QUALIFICATION
-from whatsapp.whatsapp.flows.meta_fixtures import messages_payload, nfm_reply, set_webhook_secret
+from whatsapp.whatsapp.flows.meta_fixtures import (
+	messages_payload,
+	nfm_reply,
+	set_webhook_secret,
+	webhook_request,
+)
 from whatsapp.whatsapp.flows.template_fixtures import flow_button, template_doc
 from whatsapp.whatsapp.flows.test_send import FlowSendCase
 from whatsapp.whatsapp.webhook import handler
 
+WEBHOOK_SECRET = "flow_response_secret"
 RATING = {"rating": "5", "comment": "Great"}
 LEAD_ANSWERS = {
 	"outcome": "interested",
@@ -31,7 +37,7 @@ class FlowResponseCase(FlowSendCase):
 
 	def setUp(self):
 		super().setUp()
-		set_webhook_secret("")
+		set_webhook_secret(WEBHOOK_SECRET)
 		self.client.send_message.side_effect = lambda payload: {
 			"messages": [{"id": f"wamid.{secrets.token_hex(8)}"}]
 		}
@@ -66,10 +72,9 @@ class FlowResponseCase(FlowSendCase):
 		return frappe.get_doc("WA Message", {"message_id": message["id"]})
 
 	def deliver(self, message: dict) -> None:
-		frappe.local.form_dict = frappe._dict(
-			messages_payload(frappe.db.get_value("WA Account", self.account, "phone_id"), message)
-		)
-		frappe.local.request = MagicMock(method="POST")
+		payload = messages_payload(frappe.db.get_value("WA Account", self.account, "phone_id"), message)
+		frappe.local.form_dict = frappe._dict(payload)
+		frappe.local.request = webhook_request(payload, WEBHOOK_SECRET)
 		self.addCleanup(
 			lambda: delattr(frappe.local, "request") if hasattr(frappe.local, "request") else None
 		)

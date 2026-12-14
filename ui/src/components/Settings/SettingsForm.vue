@@ -51,7 +51,7 @@ const layout = computed<FormLayoutSchema>(() => [
 								fieldtype: "Password",
 								label: __("Webhook secret"),
 								description: __(
-									"Your Meta app's App Secret, used to check that webhooks come from Meta."
+									"Meta App Secret. Incoming messages are refused until it is set."
 								),
 								readOnly: !props.canWrite,
 							},

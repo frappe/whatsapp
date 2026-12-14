@@ -8,6 +8,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from whatsapp.whatsapp.doctype.wa_profile.wa_profile import get_or_create_profile
+from whatsapp.whatsapp.flows.meta_fixtures import messages_payload, set_webhook_secret, webhook_request
 from whatsapp.whatsapp.webhook import (
 	_create_incoming_message,
 	_handle_messages,
@@ -15,6 +16,8 @@ from whatsapp.whatsapp.webhook import (
 	_update_message_status,
 	handler,
 )
+
+WEBHOOK_SECRET = "test_app_secret"
 
 
 class TestWebhookNotifications(IntegrationTestCase):
@@ -116,6 +119,85 @@ class TestWebhookNotifications(IntegrationTestCase):
 		self.assertEqual(result.status_code, 403)
 		self.assertEqual(result.mimetype, "text/plain")
 		self.assertEqual(result.get_data(as_text=True), "token mismatch")
+
+	def test_handler_get_verification_rejects_a_token_that_is_not_ascii(self):
+		frappe.db.set_single_value("WA Settings", "webhook_verify_token", "correct_token")
+
+		frappe.local.form_dict = frappe._dict(
+			{"hub.mode": "subscribe", "hub.verify_token": "tökén", "hub.challenge": "challenge_abc"}
+		)
+		self._bind_request("GET")
+
+		self.assertEqual(handler().status_code, 403)
+
+	def test_handler_get_verification_rejects_any_token_when_none_is_set(self):
+		frappe.db.set_single_value("WA Settings", "webhook_verify_token", "")
+
+		frappe.local.form_dict = frappe._dict(
+			{"hub.mode": "subscribe", "hub.verify_token": "any_token", "hub.challenge": "challenge_abc"}
+		)
+		self._bind_request("GET")
+
+		self.assertEqual(handler().status_code, 403)
+
+	def _text_event(self, account: str) -> dict:
+		message = {
+			"from": "15550001111",
+			"id": f"wamid.{secrets.token_hex(8)}",
+			"timestamp": "1700000000",
+			"type": "text",
+			"text": {"body": "Hello"},
+		}
+		return messages_payload(frappe.db.get_value("WA Account", account, "phone_id"), message)
+
+	def _post(self, payload: dict, request: MagicMock):
+		frappe.local.form_dict = frappe._dict(payload)
+		frappe.local.request = request
+		self.addCleanup(
+			lambda: delattr(frappe.local, "request") if hasattr(frappe.local, "request") else None
+		)
+		return handler()
+
+	def _is_stored(self, payload: dict) -> bool:
+		message_id = payload["entry"][0]["changes"][0]["value"]["messages"][0]["id"]
+		return bool(frappe.db.exists("WA Message", {"message_id": message_id}))
+
+	def test_handler_post_is_refused_without_a_webhook_secret(self):
+		set_webhook_secret("")
+		payload = self._text_event(self._make_account())
+
+		result = self._post(payload, MagicMock(method="POST", headers={}))
+
+		self.assertEqual(result.status_code, 403)
+		self.assertFalse(self._is_stored(payload))
+		self.assertTrue(
+			frappe.db.exists(
+				"WA Log", {"level": "Error", "event_type": "Webhook", "message": ("like", "%refused%")}
+			)
+		)
+
+	def test_handler_post_with_a_valid_signature_stores_the_message(self):
+		set_webhook_secret(WEBHOOK_SECRET)
+		payload = self._text_event(self._make_account())
+
+		self.assertEqual(self._post(payload, webhook_request(payload, WEBHOOK_SECRET)), "ok")
+		self.assertTrue(self._is_stored(payload))
+
+	def test_handler_post_with_a_bad_signature_is_refused(self):
+		set_webhook_secret(WEBHOOK_SECRET)
+		payload = self._text_event(self._make_account())
+
+		with self.assertRaises(frappe.AuthenticationError):
+			self._post(payload, webhook_request(payload, "another_secret"))
+		self.assertFalse(self._is_stored(payload))
+
+	def test_handler_post_without_a_signature_is_refused(self):
+		set_webhook_secret(WEBHOOK_SECRET)
+		payload = self._text_event(self._make_account())
+
+		with self.assertRaises(frappe.AuthenticationError):
+			self._post(payload, MagicMock(method="POST", headers={}))
+		self.assertFalse(self._is_stored(payload))
 
 	# -------------------------------------------------------------------------
 	# on_receive

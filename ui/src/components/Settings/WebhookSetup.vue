@@ -30,7 +30,7 @@ const steps = computed(() => [
 	{
 		label: __("App Secret"),
 		description: __(
-			"In App settings › Basic, click Show next to App secret and paste it here. It checks that messages come from Meta."
+			"In App settings › Basic, click Show next to App secret and paste it here. It checks that messages come from Meta. Incoming messages are refused until it is set."
 		),
 		link: metaApp.value && {
 			href: `${metaApp.value}settings/basic/`,
