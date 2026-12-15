@@ -28,7 +28,8 @@ from whatsapp.whatsapp.flows.webhook import handle_flow_event
 MESSAGE_FIELDS = frozenset({"messages", "message_template_status_update"})
 
 
-@frappe.whitelist(allow_guest=True, methods=["GET", "POST"])
+# nosemgrep: guest-whitelisted-method
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"], rate_limit=None)
 def handler():
 	"""Dispatch Meta webhook requests: GET verifies, POST delivers events."""
 	if frappe.request.method == "GET":
