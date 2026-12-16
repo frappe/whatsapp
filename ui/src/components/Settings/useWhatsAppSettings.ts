@@ -4,6 +4,9 @@ import type { WhatsAppSettingsDoc } from "./types";
 
 const DOCTYPE = "WA Settings";
 
+/** Where Meta sends this site's webhooks, for the Callback URL in the Meta app. */
+export const WEBHOOK_URL = `${window.location.origin}/api/method/whatsapp.whatsapp.webhook.handler`;
+
 export function useWhatsAppSettings() {
   const doc = ref<WhatsAppSettingsDoc>({ doctype: DOCTYPE });
   const loadedJson = ref("");

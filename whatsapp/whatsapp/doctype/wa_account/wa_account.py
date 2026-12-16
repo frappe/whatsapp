@@ -164,6 +164,9 @@ class WAAccount(Document):
 		"""Not in on_trash: Frappe's link check runs after it and can still refuse the delete."""
 		if not self.business_id or frappe.db.exists("WA Account", {"business_id": self.business_id}):
 			return
+		# With no token, this site never subscribed the app, so there is nothing to stop.
+		if not self.get_password("access_token", raise_exception=False):
+			return
 
 		try:
 			_client_for(self).unsubscribe_app()
@@ -192,6 +195,16 @@ def get_append_field_options(target_doctype: str = "", slot: str = "", txt: str 
 
 	frappe.has_permission(target_doctype, "read", throw=True)
 	return field_options(target_doctype, APPEND_FIELD_TYPES[slot], txt)
+
+
+@frappe.whitelist()
+def get_append_fields(target_doctype: str) -> dict[str, list[dict]]:
+	"""The fields each append action picker can map to, for all four pickers at once."""
+	frappe.has_permission("WA Account", "write", throw=True)
+	frappe.has_permission(target_doctype, "read", throw=True)
+	return {
+		slot: field_options(target_doctype, fieldtypes) for slot, fieldtypes in APPEND_FIELD_TYPES.items()
+	}
 
 
 @frappe.whitelist()

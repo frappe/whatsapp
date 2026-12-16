@@ -13,6 +13,7 @@ from whatsapp.whatsapp.doctype.wa_account.wa_account import (
 	ensure_webhook_subscription,
 	get_account_usage,
 	get_append_field_options,
+	get_append_fields,
 	get_managed_append_doctypes,
 	get_settings_permissions,
 	refresh_all_profiles,
@@ -94,6 +95,16 @@ class IntegrationTestWAAccount(IntegrationTestCase):
 		account.delete()
 
 		self.assertFalse(frappe.db.exists("WA Account", account.name))
+
+	@patch("whatsapp.whatsapp.doctype.wa_account.wa_account._get_whatsapp_client")
+	def test_an_account_without_a_token_is_deleted_without_calling_meta(self, get_client):
+		account = self._account("A", access_token=None)
+		account.db_set("business_id", "waba_no_token")
+
+		account.delete()
+
+		self.assertFalse(frappe.db.exists("WA Account", account.name))
+		get_client.assert_not_called()
 
 	def test_app_must_be_installed(self):
 		with self.assertRaisesRegex(frappe.ValidationError, "not installed"):
@@ -318,6 +329,15 @@ class IntegrationTestWAAccount(IntegrationTestCase):
 
 		self.assertIn("mobile_no", options)
 		self.assertTrue(all("mobile" in option for option in options))
+
+	def test_append_fields_answer_every_picker_in_one_call(self):
+		fields = get_append_fields("ToDo")
+
+		self.assertEqual(
+			set(fields), {"message_field", "sender_field", "sender_name_field", "timestamp_field"}
+		)
+		self.assertIn("description", {option["value"] for option in fields["message_field"]})
+		self.assertIn("date", {option["value"] for option in fields["timestamp_field"]})
 
 	def test_field_options_are_empty_until_a_doctype_is_chosen(self):
 		self.assertEqual(get_append_field_options("", "sender_field"), [])
