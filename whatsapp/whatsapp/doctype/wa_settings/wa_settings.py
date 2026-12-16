@@ -1,8 +1,10 @@
 # Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and contributors
 # For license information, please see license.txt
 
-# import frappe
+from frappe import _
 from frappe.model.document import Document
+
+from whatsapp.whatsapp.api.outbound_url import validate_outbound_url
 
 
 class WASettings(Document):
@@ -20,4 +22,7 @@ class WASettings(Document):
 		whatsapp_api_version: DF.Data | None
 	# end: auto-generated types
 
-	pass
+	def validate(self):
+		# Every call to Meta sends an account's access token to this URL.
+		if self.whatsapp_api_url and self.has_value_changed("whatsapp_api_url"):
+			validate_outbound_url(self.whatsapp_api_url, _(self.meta.get_label("whatsapp_api_url")))
