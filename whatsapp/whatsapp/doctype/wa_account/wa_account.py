@@ -93,6 +93,7 @@ class WAAccount(Document):
 		where = _("Append action")
 		target_meta = frappe.get_meta(self.append_to)
 		validate_list_doctype(target_meta, where)
+		self._validate_append_to_permission(where)
 		for slot in APPEND_FIELD_TYPES:
 			if fieldname := self.get(slot):
 				validate_mapped_field(
@@ -102,6 +103,17 @@ class WAAccount(Document):
 					where=where,
 					label=_(self.meta.get_label(slot)),
 				)
+
+	def _validate_append_to_permission(self, where: str):
+		"""Messages create these records without a permission check, so the person who picks
+		the DocType must be able to create its records."""
+		if self.flags.ignore_permissions or not self.has_value_changed("append_to"):
+			return
+		if not frappe.has_permission(self.append_to, "create"):
+			frappe.throw(
+				_("{0}: you cannot create {1} records").format(where, _(self.append_to)),
+				frappe.PermissionError,
+			)
 
 	def refresh_profile(self):
 		client = _client_for(self)
