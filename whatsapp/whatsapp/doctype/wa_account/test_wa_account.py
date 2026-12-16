@@ -323,6 +323,17 @@ class IntegrationTestWAAccount(IntegrationTestCase):
 
 	@patch(PHOTO_DOWNLOAD)
 	@patch(CLIENT)
+	def test_a_photo_host_that_cannot_be_looked_up_keeps_the_stored_profile(self, get_client, download):
+		_meta_profile(get_client, download)
+		account = self._account("A")
+
+		with patch(RESOLVE, side_effect=UnicodeError("label too long")):
+			account.refresh_profile()
+
+		download.assert_not_called()
+
+	@patch(PHOTO_DOWNLOAD)
+	@patch(CLIENT)
 	def test_a_photo_download_does_not_follow_a_redirect(self, get_client, download):
 		_meta_profile(get_client, download)
 		download.return_value.is_redirect = True

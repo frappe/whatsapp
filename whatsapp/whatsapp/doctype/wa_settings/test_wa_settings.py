@@ -24,7 +24,7 @@ class IntegrationTestWhatsAppSetting(IntegrationTestCase):
 
 
 class IntegrationTestWhatsAppApiUrl(IntegrationTestCase):
-	"""Every call to Meta sends an account's access token to the API URL."""
+	"""The WhatsApp API URL must be a plain https URL on a public host."""
 
 	def _save_url(self, url):
 		settings = frappe.get_single("WA Settings")
