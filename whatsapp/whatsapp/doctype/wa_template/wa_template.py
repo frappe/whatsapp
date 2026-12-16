@@ -661,6 +661,7 @@ def create_template_and_push(doc_data: dict, account_name: str) -> dict:
 		doc = frappe.new_doc("WA Template")
 		doc.update(doc_data)
 	else:
+		frappe.has_permission("WA Template", "write", doc=existing_name, throw=True)
 		doc = frappe.get_doc("WA Template", existing_name)
 		if doc.whatsapp_template_id:
 			frappe.throw(

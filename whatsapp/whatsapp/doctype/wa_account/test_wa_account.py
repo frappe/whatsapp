@@ -24,6 +24,9 @@ from whatsapp.whatsapp.doctype.wa_account.wa_account import (
 
 CLIENT = "whatsapp.whatsapp.doctype.wa_account.wa_account._get_whatsapp_client"
 PHOTO_DOWNLOAD = "whatsapp.whatsapp.doctype.wa_account.wa_account.requests.get"
+RESOLVE = "whatsapp.whatsapp.api.outbound_url.socket.getaddrinfo"
+PUBLIC_HOST = [(2, 1, 6, "", ("157.240.1.1", 443))]
+PRIVATE_HOST = [(2, 1, 6, "", ("10.0.0.5", 443))]
 SUBSCRIBED = {"data": [{"whatsapp_business_api_data": {"id": "app_1", "name": "My App"}}]}
 UNSUBSCRIBED = {"data": []}
 
@@ -39,6 +42,11 @@ class IntegrationTestWAAccount(IntegrationTestCase):
 	Integration tests for WAAccount.
 	Use this class for testing interactions between multiple components.
 	"""
+
+	def setUp(self):
+		super().setUp()
+		# Photo URLs in these tests name real hosts; resolve them without the network.
+		self.enterContext(patch(RESOLVE, return_value=PUBLIC_HOST))
 
 	def _account(self, suffix, **fields):
 		# IntegrationTestCase rolls back once per class, not per test, so accounts
@@ -287,6 +295,43 @@ class IntegrationTestWAAccount(IntegrationTestCase):
 		self.assertFalse(
 			frappe.db.exists("File", {"attached_to_doctype": "WA Account", "attached_to_name": account.name})
 		)
+
+	@patch(PHOTO_DOWNLOAD)
+	@patch(CLIENT)
+	def test_a_photo_on_a_private_host_is_not_downloaded(self, get_client, download):
+		_meta_profile(get_client, download)
+		account = self._account("A")
+
+		with patch(RESOLVE, return_value=PRIVATE_HOST):
+			account.refresh_profile()
+
+		download.assert_not_called()
+		self.assertFalse(frappe.db.get_value("WA Account", account.name, "profile_photo"))
+
+	@patch(PHOTO_DOWNLOAD)
+	@patch(CLIENT)
+	def test_a_photo_url_that_is_not_https_is_not_downloaded(self, get_client, download):
+		_meta_profile(get_client, download)
+		get_client.return_value.get_business_profile.return_value = {
+			"data": [{"profile_picture_url": "http://pps.whatsapp.net/v/photo.png"}]
+		}
+		account = self._account("A")
+
+		account.refresh_profile()
+
+		download.assert_not_called()
+
+	@patch(PHOTO_DOWNLOAD)
+	@patch(CLIENT)
+	def test_a_photo_download_does_not_follow_a_redirect(self, get_client, download):
+		_meta_profile(get_client, download)
+		download.return_value.is_redirect = True
+		account = self._account("A")
+
+		account.refresh_profile()
+
+		self.assertFalse(download.call_args.kwargs["allow_redirects"])
+		self.assertFalse(frappe.db.get_value("WA Account", account.name, "profile_photo"))
 
 	@patch(PHOTO_DOWNLOAD)
 	@patch(CLIENT)
@@ -567,12 +612,13 @@ def _meta_profile(get_client, download):
 	get_client.return_value.get_business_profile.return_value = {
 		"data": [{"profile_picture_url": "https://pps.whatsapp.net/v/photo.png"}]
 	}
+	download.return_value.is_redirect = False
 	download.return_value.content = b"\x89PNG\r\n\x1a\nprofile"
 	download.return_value.headers = {"Content-Type": "image/png"}
 
 
 class IntegrationTestAppendToPermission(IntegrationTestCase):
-	"""Messages create append-to records without a permission check, so picking the DocType needs one."""
+	"""Saving an account checks create permission on its Append to DocType."""
 
 	@classmethod
 	def setUpClass(cls):
@@ -606,6 +652,14 @@ class IntegrationTestAppendToPermission(IntegrationTestCase):
 		account = self._account(append_to="ToDo")
 
 		self.assertEqual(frappe.db.get_value("WA Account", account.name, "append_to"), "ToDo")
+
+	def test_changing_the_doctype_of_an_existing_account_is_checked(self):
+		frappe.set_user(self.user)
+		account = self._account(append_to="ToDo")
+		account.append_to = "Role"
+
+		with self.assertRaisesRegex(frappe.PermissionError, "you cannot create Role records"):
+			account.save()
 
 	def test_other_changes_keep_a_doctype_someone_else_picked(self):
 		account = self._account(append_to="Role", sender_field="role_name")
