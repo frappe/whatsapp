@@ -9,7 +9,7 @@ import requests
 from frappe import _
 
 from whatsapp.whatsapp.api.meta_errors import describe_meta_error
-from whatsapp.whatsapp.api.outbound_url import META_API_HOST, validate_outbound_url
+from whatsapp.whatsapp.api.outbound_url import META_API_HOST, validate_api_url, validate_outbound_url
 
 DEFAULT_API_VERSION = "v26.0"
 
@@ -26,7 +26,7 @@ class WhatsApp:
 
 	def _url(self, path: str) -> str:
 		"""Check the API URL on every call: its host can resolve elsewhere after it was saved."""
-		validate_outbound_url(self.base_url, _("WhatsApp API URL"))
+		validate_api_url(self.base_url, _("WhatsApp API URL"))
 		return f"{self.base_url}/{self.api_version}/{path}"
 
 	def _request(self, method, endpoint, **kwargs):

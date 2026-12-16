@@ -4,7 +4,7 @@
 from frappe import _
 from frappe.model.document import Document
 
-from whatsapp.whatsapp.api.outbound_url import validate_outbound_url
+from whatsapp.whatsapp.api.outbound_url import validate_api_url
 
 
 class WASettings(Document):
@@ -24,4 +24,4 @@ class WASettings(Document):
 
 	def validate(self):
 		if self.whatsapp_api_url and self.has_value_changed("whatsapp_api_url"):
-			validate_outbound_url(self.whatsapp_api_url, _(self.meta.get_label("whatsapp_api_url")))
+			validate_api_url(self.whatsapp_api_url, _(self.meta.get_label("whatsapp_api_url")))
