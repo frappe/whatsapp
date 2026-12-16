@@ -62,6 +62,14 @@ A send that links a number's conversation to a record checks that the user can r
 - A record shows the whole conversation, so linking would otherwise let a user read another record's messages by sending from a record of their own.
 - The check runs at send time because incoming messages carry no reference to filter on.
 
+### A linked conversation hides messages filed under a document the user cannot read
+
+A record shows the messages filed under it and the messages of the conversations linked to it. A message of a linked conversation that is filed under another document shows only when the user can read that document. A message filed under nothing, or under a deleted document, shows.
+
+**Rationale:**
+- One number's conversation can be linked to several records, such as a lead and the contact of another user's deal. Without the check, a record the user can read shows what was filed under one they cannot.
+- The check is per filing document, so a long conversation costs one permission check per document it is filed under.
+
 ### One default number per app, and only for a first message
 
 An app can mark one of its numbers as default (`is_default`). It is preselected for a first message when the app has several numbers. A conversation that already exists, and every reply, stays on its own number.

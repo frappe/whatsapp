@@ -61,7 +61,8 @@ MESSAGE_FIELDS = [
 @frappe.whitelist()
 def get_messages(references: str) -> list[dict]:
 	"""Return the WhatsApp Messages of the given reference documents: those filed under
-	them, and every message of a conversation (WA Profile) linked to them.
+	them, and the messages of a conversation (WA Profile) linked to them. A linked
+	conversation leaves out a message filed under another document the user cannot read.
 
 	`references` is a client-supplied JSON list of `[doctype, docname]` pairs, so every
 	pair is checked for existence and read permission first.
@@ -86,13 +87,15 @@ def get_messages(references: str) -> list[dict]:
 			by_name[message["name"]] = message
 
 	if profiles := _linked_profiles(pairs):
+		readable = dict.fromkeys(pairs, True)
 		for message in frappe.get_all(
 			"WA Message",
 			filters={"to": ["in", profiles]},
 			fields=MESSAGE_FIELDS,
 			order_by="creation asc, name asc",
 		):
-			by_name.setdefault(message["name"], message)
+			if message["name"] not in by_name and _can_read_filing(message, readable):
+				by_name[message["name"]] = message
 
 	messages = list(by_name.values())
 	for message in messages:
@@ -337,6 +340,22 @@ def _validate_references(references: str) -> list[tuple[str, str]]:
 		pairs.append((reference[0], reference[1]))
 
 	return list(dict.fromkeys(pairs))
+
+
+def _can_read_filing(message: dict, readable: dict) -> bool:
+	"""True unless the message is filed under a document the user cannot read.
+
+	A number's conversation can be linked to several records, so a record the user can read
+	must not show what was filed under one they cannot. `readable` caches each answer.
+	"""
+	filing = (message.get("reference_doctype"), message.get("reference_docname"))
+	if not all(filing):
+		return True
+	if filing not in readable:
+		readable[filing] = not frappe.db.exists(*filing) or bool(
+			frappe.has_permission(filing[0], "read", filing[1])
+		)
+	return readable[filing]
 
 
 def _linked_profiles(pairs: list[tuple[str, str]]) -> list[str]:
