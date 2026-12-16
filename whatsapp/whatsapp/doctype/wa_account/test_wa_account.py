@@ -569,3 +569,80 @@ def _meta_profile(get_client, download):
 	}
 	download.return_value.content = b"\x89PNG\r\n\x1a\nprofile"
 	download.return_value.headers = {"Content-Type": "image/png"}
+
+
+class IntegrationTestAppendToPermission(IntegrationTestCase):
+	"""Messages create append-to records without a permission check, so picking the DocType needs one."""
+
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		cls.addClassCleanup(drop_permission_cache, "WA Account")
+		cls.user = make_user_with_rights({"WA Account": ("read", "write", "create")})
+
+	def tearDown(self):
+		frappe.set_user("Administrator")
+
+	def _account(self, **fields):
+		return frappe.get_doc(
+			{
+				"doctype": "WA Account",
+				"account_name": f"_Test {self._testMethodName} {frappe.generate_hash(length=5)}",
+				"app": "whatsapp",
+				"status": "Active",
+				"phone_id": f"1555{frappe.generate_hash(length=10)}",
+				"access_token": "test_token",
+				**fields,
+			}
+		).insert()
+
+	def test_a_doctype_the_user_cannot_create_is_refused(self):
+		frappe.set_user(self.user)
+		with self.assertRaisesRegex(frappe.PermissionError, "you cannot create Role records"):
+			self._account(append_to="Role", sender_field="role_name")
+
+	def test_a_doctype_the_user_can_create_is_accepted(self):
+		frappe.set_user(self.user)
+		account = self._account(append_to="ToDo")
+
+		self.assertEqual(frappe.db.get_value("WA Account", account.name, "append_to"), "ToDo")
+
+	def test_other_changes_keep_a_doctype_someone_else_picked(self):
+		account = self._account(append_to="Role", sender_field="role_name")
+
+		frappe.set_user(self.user)
+		account.reload()
+		account.auto_read_receipts = 1
+		account.save()
+
+		self.assertEqual(frappe.db.get_value("WA Account", account.name, "append_to"), "Role")
+
+
+def make_user_with_rights(rights: dict[str, tuple[str, ...]]) -> str:
+	"""A desk user whose only role has these rights, and the rights every user has."""
+	from frappe.permissions import add_permission, update_permission_property
+
+	uid = frappe.generate_hash(length=6)
+	role = frappe.get_doc(doctype="Role", role_name=f"_Test WA Role {uid}", desk_access=1).insert().name
+	for doctype, ptypes in rights.items():
+		add_permission(doctype, role, 0, ptypes[0])
+		for ptype in ptypes[1:]:
+			update_permission_property(doctype, role, 0, ptype, 1)
+	return (
+		frappe.get_doc(
+			doctype="User",
+			email=f"_test_wa_{uid}@example.com",
+			first_name="Test WA",
+			send_welcome_email=0,
+			roles=[{"role": role}],
+		)
+		.insert()
+		.name
+	)
+
+
+def drop_permission_cache(*doctypes: str) -> None:
+	# Runs before the class rollback; roll back first so cached permissions match the database.
+	frappe.db.rollback()
+	for doctype in doctypes:
+		frappe.clear_cache(doctype=doctype)

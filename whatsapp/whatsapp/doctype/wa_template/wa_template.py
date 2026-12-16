@@ -673,6 +673,9 @@ def create_template_and_push(doc_data: dict, account_name: str) -> dict:
 		doc.update(doc_data)
 
 	doc.whatsapp_account = account_name
+	# Meta keeps a pushed template even when the save below is refused, so check first.
+	doc.check_permission("create" if doc.is_new() else "write")
+	frappe.has_permission("WA Account", "read", doc=account_name, throw=True)
 
 	whatsapp = _get_whatsapp_client(account_name)
 
