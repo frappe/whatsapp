@@ -25,9 +25,8 @@ def validate_outbound_url(url: str, label: str) -> None:
 
 
 def validate_api_url(url: str, label: str) -> None:
-	"""The WhatsApp API URL. Only a test site may point it at a local mock of Meta, with
-	`whatsapp_allow_local_api_url` in its site config, which the desk cannot write."""
-	if frappe.conf.get("whatsapp_allow_local_api_url"):
+	"""The WhatsApp API URL. A test site (`allow_tests` in site config) may point it at a local mock of Meta."""
+	if frappe.conf.allow_tests:
 		return
 	validate_outbound_url(url, label)
 

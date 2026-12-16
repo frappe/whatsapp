@@ -26,6 +26,11 @@ class IntegrationTestWhatsAppSetting(IntegrationTestCase):
 class IntegrationTestWhatsAppApiUrl(IntegrationTestCase):
 	"""The WhatsApp API URL must be a plain https URL on a public host."""
 
+	def setUp(self):
+		super().setUp()
+		# a test site may use a local mock of Meta; these tests are about every other site
+		self.enterContext(patch.dict(frappe.conf, {"allow_tests": False}))
+
 	def _save_url(self, url):
 		settings = frappe.get_single("WA Settings")
 		settings.whatsapp_api_url = url

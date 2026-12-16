@@ -77,11 +77,12 @@ class TestValidateOutboundUrl(UnitTestCase):
 		with self.assertRaisesRegex(frappe.ValidationError, "Cannot find the host"):
 			validate_outbound_url(f"https://{'a' * 64}.example.com", "API URL")
 
-	def test_a_local_api_url_is_accepted_only_with_the_site_config_key(self):
-		with self.assertRaisesRegex(frappe.ValidationError, "https URL"):
-			validate_api_url("http://127.0.0.1:9", "API URL")
+	def test_a_local_api_url_is_accepted_only_on_a_test_site(self):
+		with patch.dict(frappe.conf, {"allow_tests": False}):
+			with self.assertRaisesRegex(frappe.ValidationError, "https URL"):
+				validate_api_url("http://127.0.0.1:9", "API URL")
 
-		with patch.dict(frappe.conf, {"whatsapp_allow_local_api_url": 1}):
+		with patch.dict(frappe.conf, {"allow_tests": True}):
 			validate_api_url("http://127.0.0.1:9", "API URL")
 			# other outbound URLs stay checked
 			with self.assertRaisesRegex(frappe.ValidationError, "https URL"):
