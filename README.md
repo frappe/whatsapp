@@ -72,7 +72,7 @@ Open **WA Settings** in Desk.
 | Field | Value |
 |---|---|
 | Webhook Verify Token | Any string you choose. You repeat it on Meta in the next step. |
-| Webhook Secret | The **App Secret** from the app's **App Settings > Basic** page. Every webhook delivery is checked against it with HMAC-SHA256. If left blank, deliveries are accepted unverified, but Flow status events are ignored. |
+| Webhook Secret | The **App Secret** from the app's **App Settings > Basic** page. Every webhook delivery is checked against it with HMAC-SHA256. Required: until it is set, the app refuses every delivery with HTTP 403 and writes an Error to WA Log. |
 | API Url | Defaults to `https://graph.facebook.com`. |
 | API Version | Defaults to `v26.0`. |
 
@@ -155,6 +155,7 @@ response payloads. Filtering the list on Level = Error is usually the fastest wa
 | Symptom | Cause and fix |
 |---|---|
 | Meta reports the callback URL could not be verified | The verify token on Meta differs from **Webhook Verify Token** in WA Settings, or the URL is wrong. The response was a 403 "token mismatch" or "invalid request"; check the log entry of type Webhook. |
+| Log shows "Webhook event refused: set the Webhook Secret in WA Settings" | **Webhook Secret** is empty, so the app refuses every delivery. Copy the App Secret from **App Settings > Basic** into WA Settings. Meta sends a refused delivery again for some time, so recent messages can still arrive. |
 | Log shows "HMAC signature verification failed" on every delivery | **Webhook Secret** does not match the app's App Secret. Copy it again from **App Settings > Basic**. |
 | Sends fail with "Recipient phone number not in allowed list" | The number is live only for test recipients. Add the recipient on **API Setup > To**, or complete Meta's business verification to go live. |
 | A text message fails but templates work | The customer service window is closed. Send a template and wait for a reply. |
@@ -273,8 +274,6 @@ There are two ways to send a Flow:
 1. In the Meta App Dashboard, open **WhatsApp > Configuration** and subscribe to the `flows`
    webhook field, next to `messages`. The app cannot check this, because Meta's API does not
    report the subscribed fields. **Check Webhook Subscription** does not cover it.
-   Set the **Webhook Secret** in WA Settings too. Without it, the app ignores `flows` events
-   and writes a Warning to WA Log, because anyone could send them unsigned.
 2. Get your business verified on Meta. Meta sends Flows only for a verified business.
 3. Sync the Flows:
    - The scheduler syncs the Flows of every active account daily.
@@ -313,8 +312,7 @@ Meta. Meta keeps JSON with errors as a draft, so the save succeeds and the form 
 validation errors with their line and column. An edit to a Published Flow can move it back to
 Draft on Meta, and the status follows.
 
-Status changes arrive on the `flows` webhook, which the app accepts only when a **Webhook Secret**
-is set. Without it, the daily sync keeps the statuses current. A status change for an unknown Flow
+Status changes arrive on the `flows` webhook. The daily sync also keeps the statuses current. A status change for an unknown Flow
 syncs that Flow from Meta. Health alerts, version-expiry warnings and a change
 to Throttled or Blocked go to WA Log and fire the **WhatsApp Flow Alert** notification.
 

@@ -49,29 +49,38 @@ def _verify() -> Response:
 	token = frappe.form_dict.get("hub.verify_token")
 	challenge = frappe.form_dict.get("hub.challenge")
 
-	if mode != "subscribe" or not token or not challenge:
+	if mode != "subscribe" or not token or not isinstance(token, str) or not challenge:
 		return Response("invalid request", status=403, mimetype="text/plain")
 
-	settings = frappe.get_single("WA Settings")
-	if token != (settings.get("webhook_verify_token") or ""):
+	expected = frappe.db.get_single_value("WA Settings", "webhook_verify_token") or ""
+	if not hmac.compare_digest(token.encode(), expected.encode()):
 		return Response("token mismatch", status=403, mimetype="text/plain")
 
 	log("Info", "Webhook", "Webhook verified successfully")
 	return Response(challenge, status=200, mimetype="text/plain")
 
 
-def _receive() -> str:
-	"""Receive incoming webhook events from Meta. Always 200 + Content-Type: text/plain."""
+def _receive() -> str | Response:
+	"""Receive signed webhook events from Meta. Answers 200 + Content-Type: text/plain."""
 	payload = frappe.local.form_dict
 
 	settings = frappe.get_single("WA Settings")
 	secret = settings.get_password("webhook_secret", raise_exception=False)
-	if secret:
-		try:
-			_verify_signature(secret)
-		except Exception:
-			log("Error", "Webhook", "HMAC signature verification failed", request_data=payload)
-			raise
+	if not secret:
+		# A Response, not an exception: the request then commits, and the log stays.
+		log(
+			"Error",
+			"Webhook",
+			"Webhook event refused: set the Webhook Secret in WA Settings",
+			request_data=payload,
+		)
+		return Response("webhook secret not set", status=403, mimetype="text/plain")
+
+	try:
+		_verify_signature(secret)
+	except Exception:
+		log("Error", "Webhook", "HMAC signature verification failed", request_data=payload)
+		raise
 
 	log("Info", "Webhook", "Webhook payload received", request_data=payload)
 
@@ -84,16 +93,8 @@ def _receive() -> str:
 				_handle_messages(value)
 			elif field == "message_template_status_update":
 				_handle_template_status(value)
-			elif field == "flows" and secret:
-				handle_flow_event(entry.get("id"), value)
 			elif field == "flows":
-				# Unsigned, anyone could change a Flow's status; the daily Flow sync keeps it current.
-				log(
-					"Warning",
-					"Flow",
-					"Ignored a Flow webhook event: Flow events need the Webhook Secret in WA Settings",
-					response_data=value,
-				)
+				handle_flow_event(entry.get("id"), value)
 
 	frappe.response.http_status_code = 200
 	frappe.response["content_type"] = "text/plain"

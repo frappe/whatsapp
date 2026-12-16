@@ -3,6 +3,8 @@
 
 # Graph API responses and webhook values shaped after Meta's Flows docs. Replace with captured ones when available.
 
+import hashlib
+import hmac
 import json
 import secrets
 from unittest.mock import MagicMock, patch
@@ -20,6 +22,16 @@ def set_webhook_secret(secret: str) -> None:
 	settings = frappe.get_single("WA Settings")
 	settings.webhook_secret = secret
 	settings.save(ignore_permissions=True)
+
+
+def webhook_request(payload: dict, secret: str) -> MagicMock:
+	"""A POST of `payload` as Meta sends it, signed with `secret`."""
+	raw = json.dumps(payload)
+	digest = hmac.new(secret.encode(), raw.encode(), hashlib.sha256).hexdigest()
+	request = MagicMock(method="POST")
+	request.get_data.return_value = raw
+	request.headers = {"X-Hub-Signature-256": f"sha256={digest}"}
+	return request
 
 
 def flow_row(flow_id: str, name: str, status: str = "DRAFT") -> dict:
