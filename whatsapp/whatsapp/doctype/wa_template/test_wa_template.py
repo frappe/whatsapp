@@ -319,6 +319,7 @@ class IntegrationTestCreateTemplatePermission(WithoutHostAccessGuards, Integrati
 		)
 		cls.reader = make_user_with_rights({"WA Template": ("read",), "WA Account": ("read",)})
 		cls.author_without_account = make_user_with_rights({"WA Template": ("read", "write", "create")})
+		cls.account_reader = make_user_with_rights({"WA Account": ("read",)})
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
@@ -354,7 +355,7 @@ class IntegrationTestCreateTemplatePermission(WithoutHostAccessGuards, Integrati
 
 		MockWhatsApp.return_value.create_template.assert_not_called()
 
-	def test_a_user_who_cannot_edit_a_template_on_meta_gets_no_details_of_it(self):
+	def test_editing_a_template_on_meta_checks_write_permission_first(self):
 		local = frappe.get_doc(
 			doctype="WA Template",
 			whatsapp_account=self.account,
@@ -363,7 +364,7 @@ class IntegrationTestCreateTemplatePermission(WithoutHostAccessGuards, Integrati
 		)
 		local.flags.from_sync = True
 		local.insert()
-		frappe.set_user(self.reader)
+		frappe.set_user(self.account_reader)
 
 		with self.assertRaises(frappe.PermissionError) as ctx:
 			create_template_and_push({"name": local.name, "__islocal": False}, self.account)

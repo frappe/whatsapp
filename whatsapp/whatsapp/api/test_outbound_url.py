@@ -32,6 +32,21 @@ class TestValidateOutboundUrl(UnitTestCase):
 			with self.subTest(url=url), self.assertRaisesRegex(frappe.ValidationError, "https URL"):
 				validate_outbound_url(url, "API URL")
 
+	def test_a_url_that_two_parsers_read_differently_is_refused(self):
+		for url in (
+			"https://127.0.0.1:9\\@example.com",
+			"https://user@proxy.example.com",
+			"https://a:b@proxy.example.com",
+		):
+			with self.subTest(url=url), patch(RESOLVE) as resolve:
+				with self.assertRaisesRegex(frappe.ValidationError, "plain https URL"):
+					validate_outbound_url(url, "API URL")
+			resolve.assert_not_called()
+
+	def test_a_public_address_behind_nat64_is_accepted(self):
+		with patch(RESOLVE, return_value=addresses("64:ff9b::9df0:101")):
+			validate_outbound_url("https://proxy.example.com", "API URL")
+
 	def test_a_host_with_an_address_that_is_not_public_is_refused(self):
 		for ip in (
 			"127.0.0.1",
@@ -45,6 +60,10 @@ class TestValidateOutboundUrl(UnitTestCase):
 			"fd00::1",
 			"::ffff:127.0.0.1",
 			"224.0.0.1",
+			"64:ff9b::7f00:1",
+			"64:ff9b::a00:5",
+			"::7f00:1",
+			"::ffff:0:7f00:1",
 		):
 			with self.subTest(ip=ip), patch(RESOLVE, return_value=addresses("157.240.1.1", ip)):
 				with self.assertRaisesRegex(frappe.ValidationError, "public host"):
@@ -53,3 +72,7 @@ class TestValidateOutboundUrl(UnitTestCase):
 	def test_a_host_that_does_not_resolve_is_refused(self):
 		with patch(RESOLVE, side_effect=socket.gaierror), self.assertRaises(frappe.ValidationError):
 			validate_outbound_url("https://no-such-host.example", "API URL")
+
+	def test_a_host_with_a_label_too_long_to_look_up_is_refused(self):
+		with self.assertRaisesRegex(frappe.ValidationError, "Cannot find the host"):
+			validate_outbound_url(f"https://{'a' * 64}.example.com", "API URL")
