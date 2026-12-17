@@ -352,9 +352,10 @@ def _can_read_filing(message: dict, readable: dict) -> bool:
 	if not all(filing):
 		return True
 	if filing not in readable:
-		readable[filing] = not frappe.db.exists(*filing) or bool(
-			frappe.has_permission(filing[0], "read", filing[1])
-		)
+		if frappe.db.exists(*filing):
+			readable[filing] = frappe.has_permission(filing[0], "read", filing[1])
+		else:
+			readable[filing] = True
 	return readable[filing]
 
 

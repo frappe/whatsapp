@@ -614,7 +614,6 @@ def sync_from_account(account_name: str) -> dict:
 			skipped.append(name)
 
 	_mark_deleted_templates(meta_variants, account_name)
-	frappe.db.commit()
 
 	log(
 		"Info",
