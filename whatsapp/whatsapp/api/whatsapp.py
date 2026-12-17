@@ -6,8 +6,10 @@ import logging
 
 import frappe
 import requests
+from frappe import _
 
 from whatsapp.whatsapp.api.meta_errors import describe_meta_error
+from whatsapp.whatsapp.api.outbound_url import META_API_HOST, validate_api_url, validate_outbound_url
 
 DEFAULT_API_VERSION = "v26.0"
 
@@ -18,18 +20,23 @@ class WhatsApp:
 		self.app_id = args.app_id
 		self.access_token = args.access_token
 		self.phone_number_id = args.phone_number_id
-		self.base_url = getattr(args, "base_url", "https://graph.facebook.com")
+		self.base_url = getattr(args, "base_url", None) or f"https://{META_API_HOST}"
 		self.api_version = getattr(args, "api_version", None) or DEFAULT_API_VERSION
 		self.account_name = getattr(args, "account_name", None)
 
+	def _url(self, path: str) -> str:
+		"""Check the API URL on every call: its host can resolve elsewhere after it was saved."""
+		validate_api_url(self.base_url, _("WhatsApp API URL"))
+		return f"{self.base_url}/{self.api_version}/{path}"
+
 	def _request(self, method, endpoint, **kwargs):
-		url = f"{self.base_url}/{self.api_version}/{endpoint}"
+		url = self._url(endpoint)
 		headers = {"Authorization": f"Bearer {self.access_token}"}
 		if "files" not in kwargs:
 			headers["Content-Type"] = "application/json"
 		if "headers" in kwargs:
 			headers.update(kwargs.pop("headers"))
-		resp = requests.request(method, url, headers=headers, **kwargs)
+		resp = send(method, url, headers=headers, **kwargs)
 		try:
 			resp.raise_for_status()
 		except requests.HTTPError:
@@ -140,7 +147,8 @@ class WhatsApp:
 
 	def download_flow_json(self, download_url: str) -> str:
 		# Meta's CDN URL is pre-signed, so the access token must not go with it.
-		resp = requests.get(download_url, timeout=30)
+		validate_outbound_url(download_url, _("Flow JSON download URL"))
+		resp = send("GET", download_url, timeout=30)
 		resp.raise_for_status()
 		return resp.text
 
@@ -196,14 +204,14 @@ class WhatsApp:
 		return self._request("DELETE", f"{self.phone_number_id}/block_users", json=_block_users_payload(user))
 
 	def upload_media(self, file_content: bytes, mime_type: str, file_name: str) -> dict:
-		url = f"{self.base_url}/{self.api_version}/{self.phone_number_id}/media"
+		url = self._url(f"{self.phone_number_id}/media")
 		headers = {"Authorization": f"Bearer {self.access_token}"}
 		files = {
 			"file": (file_name, file_content, mime_type),
 			"type": (None, mime_type),
 			"messaging_product": (None, "whatsapp"),
 		}
-		resp = requests.post(url, headers=headers, files=files)
+		resp = send("POST", url, headers=headers, files=files)
 		try:
 			resp.raise_for_status()
 		except requests.HTTPError:
@@ -237,13 +245,13 @@ class WhatsApp:
 		if not session_id:
 			raise requests.HTTPError("Meta did not return an upload session for the template sample")
 
-		url = f"{self.base_url}/{self.api_version}/{session_id}"
+		url = self._url(session_id)
 		headers = {
 			"Authorization": f"OAuth {self.access_token}",
 			"file_offset": "0",
 			"Content-Type": "application/octet-stream",
 		}
-		resp = requests.post(url, headers=headers, data=file_content)
+		resp = send("POST", url, headers=headers, data=file_content)
 		try:
 			resp.raise_for_status()
 		except requests.HTTPError:
@@ -256,6 +264,14 @@ class WhatsApp:
 			raise requests.HTTPError("Meta did not return a template sample handle")
 		self._log_api_success("POST", url, {"file": file_name, "type": mime_type}, {"h": handle})
 		return handle
+
+
+def send(method: str, url: str, **kwargs) -> requests.Response:
+	"""Meta answers directly, so a redirect is refused: it could lead to a host never checked."""
+	resp = requests.request(method, url, allow_redirects=False, **kwargs)
+	if resp.is_redirect:
+		raise requests.HTTPError(f"Refused a redirect (HTTP {resp.status_code}) from {url.split('?')[0]}")
+	return resp
 
 
 def _extract_meta_error(body: str) -> str:

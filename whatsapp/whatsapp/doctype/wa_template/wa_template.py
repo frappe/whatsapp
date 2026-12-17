@@ -614,7 +614,6 @@ def sync_from_account(account_name: str) -> dict:
 			skipped.append(name)
 
 	_mark_deleted_templates(meta_variants, account_name)
-	frappe.db.commit()
 
 	log(
 		"Info",
@@ -661,6 +660,7 @@ def create_template_and_push(doc_data: dict, account_name: str) -> dict:
 		doc = frappe.new_doc("WA Template")
 		doc.update(doc_data)
 	else:
+		frappe.has_permission("WA Template", "write", doc=existing_name, throw=True)
 		doc = frappe.get_doc("WA Template", existing_name)
 		if doc.whatsapp_template_id:
 			frappe.throw(
@@ -673,6 +673,9 @@ def create_template_and_push(doc_data: dict, account_name: str) -> dict:
 		doc.update(doc_data)
 
 	doc.whatsapp_account = account_name
+	# Meta keeps a pushed template even when the save below is refused, so check first.
+	doc.check_permission("create" if doc.is_new() else "write")
+	frappe.has_permission("WA Account", "read", doc=account_name, throw=True)
 
 	whatsapp = _get_whatsapp_client(account_name)
 

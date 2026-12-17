@@ -428,6 +428,11 @@ class WAMessage(Document):
 		return payload
 
 
+def on_doctype_update():
+	# CRM and other apps read a record's messages by this pair
+	frappe.db.add_index("WA Message", ["reference_doctype", "reference_docname"])
+
+
 def process_append_to(doc) -> None:
 	"""The message keeps no reference: the record shows it through the profile link."""
 	if doc.reference_doctype and doc.reference_docname:

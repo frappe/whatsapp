@@ -355,8 +355,9 @@ class TestGetMessagesReferenceGuard(WithoutHostAccessGuards, UnitTestCase):
 class TestGetMessages(WithoutHostAccessGuards, UnitTestCase):
 	"""Shape of the wire model returned to a conversation view."""
 
-	def _run(self, rows, references=None, templates=None, files=None, links=None):
-		"""`links` holds (profile, link_doctype, link_name) rows of WA Profile's links table."""
+	def _run(self, rows, references=None, templates=None, files=None, links=None, hidden=()):
+		"""`links` holds (profile, link_doctype, link_name) rows of WA Profile's links table;
+		`hidden` the (doctype, name) documents the user cannot read."""
 		references = references if references is not None else [["ToDo", "TODO-0001"]]
 		templates = templates or {}
 		files = files or []
@@ -396,6 +397,10 @@ class TestGetMessages(WithoutHostAccessGuards, UnitTestCase):
 			patch("frappe.get_all", side_effect=_get_all),
 			patch("frappe.get_doc", side_effect=_get_doc),
 			patch("frappe.get_cached_doc", side_effect=lambda doctype, name: templates[name]),
+			patch(
+				"frappe.has_permission",
+				side_effect=lambda doctype, ptype, name: (doctype, name) not in hidden,
+			),
 		):
 			return get_messages(json.dumps(references))
 
@@ -448,6 +453,28 @@ class TestGetMessages(WithoutHostAccessGuards, UnitTestCase):
 		rows = [_message_row("m1", to="Priya India", reference_docname="TODO-0002")]
 		messages = self._run(rows, links=[("Priya India", "ToDo", "TODO-0002")])
 		self.assertEqual(messages, [])
+
+	def test_a_linked_conversation_leaves_out_messages_filed_under_a_hidden_document(self):
+		"""The number is linked to a contact the user can read and to a deal they cannot."""
+		rows = [
+			_message_row("m1", to="Priya India", reference_doctype=None, reference_docname=None),
+			_message_row("m2", to="Priya India", reference_doctype="CRM Deal", reference_docname="DEAL-1"),
+			_message_row("m3", to="Priya India", reference_doctype="CRM Lead", reference_docname="LEAD-1"),
+		]
+		messages = self._run(
+			rows,
+			references=[["Contact", "Priya"]],
+			links=[("Priya India", "Contact", "Priya"), ("Priya India", "CRM Deal", "DEAL-1")],
+			hidden={("CRM Deal", "DEAL-1")},
+		)
+		self.assertEqual(sorted(m["name"] for m in messages), ["m1", "m3"])
+
+	def test_messages_filed_under_the_record_itself_are_never_rechecked(self):
+		rows = [_message_row("m1", to="Priya India")]
+		messages = self._run(
+			rows, links=[("Priya India", "ToDo", "TODO-0001")], hidden={("ToDo", "TODO-0001")}
+		)
+		self.assertEqual([m["name"] for m in messages], ["m1"])
 
 	def test_linked_messages_merge_in_time_order(self):
 		rows = [
@@ -1633,6 +1660,32 @@ class IntegrationTestGetMessagesThroughLinks(WithoutHostAccessGuards, Integratio
 
 		self.assertEqual([m["to"] for m in messages], [linked])
 		self.assertIsNone(messages[0]["reference_docname"])
+
+	def test_a_linked_conversation_hides_messages_filed_under_a_record_the_user_cannot_read(self):
+		profile = self._incoming(f"+1{secrets.randbelow(10**10):010d}")
+		other = frappe.get_doc(doctype="ToDo", description="_Test WhatsApp hidden record").insert().name
+		link_profile(profile, "ToDo", self.todo)
+		link_profile(profile, "ToDo", other)
+		hidden = frappe.get_doc(
+			doctype="WA Message",
+			direction="Incoming",
+			whatsapp_account=self.account,
+			to=profile,
+			message="filed under the other record",
+			reference_doctype="ToDo",
+			reference_docname=other,
+		).insert()
+		frappe.share.add("ToDo", self.todo, "test1@example.com", read=1)
+
+		with self.set_user("test1@example.com"):
+			names = [m["name"] for m in get_messages(json.dumps([["ToDo", self.todo]]))]
+		self.assertNotIn(hidden.name, names)
+		self.assertEqual(len(names), 1)
+
+		frappe.share.add("ToDo", other, "test1@example.com", read=1)
+		with self.set_user("test1@example.com"):
+			names = [m["name"] for m in get_messages(json.dumps([["ToDo", self.todo]]))]
+		self.assertIn(hidden.name, names)
 
 
 @patch("whatsapp.whatsapp.api.messages._submit")

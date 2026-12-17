@@ -9,6 +9,7 @@ from frappe import _
 from frappe.core.doctype.file.utils import get_content_hash
 from frappe.model.document import Document
 
+from whatsapp.whatsapp.api.outbound_url import validate_outbound_url
 from whatsapp.whatsapp.api.utils import get_managed_doctypes, log, run_access_guards
 from whatsapp.whatsapp.doctype.wa_message.wa_message import _get_whatsapp_client
 from whatsapp.whatsapp.mapping import field_options, validate_list_doctype, validate_mapped_field
@@ -93,6 +94,7 @@ class WAAccount(Document):
 		where = _("Append action")
 		target_meta = frappe.get_meta(self.append_to)
 		validate_list_doctype(target_meta, where)
+		self._validate_append_to_permission(where)
 		for slot in APPEND_FIELD_TYPES:
 			if fieldname := self.get(slot):
 				validate_mapped_field(
@@ -103,16 +105,23 @@ class WAAccount(Document):
 					label=_(self.meta.get_label(slot)),
 				)
 
+	def _validate_append_to_permission(self, where: str):
+		"""Saving an account checks create permission on its Append to DocType."""
+		if self.flags.ignore_permissions or not self.has_value_changed("append_to"):
+			return
+		if not frappe.has_permission(self.append_to, "create"):
+			frappe.throw(
+				_("{0}: you cannot create {1} records").format(where, _(self.append_to)),
+				frappe.PermissionError,
+			)
+
 	def refresh_profile(self):
 		client = _client_for(self)
 		try:
 			number = client.get_phone_number().get("display_phone_number")
 			profiles = client.get_business_profile().get("data") or [{}]
-			photo_url = profiles[0].get("profile_picture_url")
-			photo = requests.get(photo_url, timeout=30) if photo_url else None
-			if photo is not None:
-				photo.raise_for_status()
-		except requests.RequestException as e:
+			photo = download_photo(profiles[0].get("profile_picture_url"))
+		except (requests.RequestException, frappe.ValidationError) as e:
 			log("Warning", "API", f"Could not refresh the profile of {self.name}: {e}", account=self.name)
 			return
 
@@ -175,7 +184,7 @@ class WAAccount(Document):
 			frappe.msgprint(
 				_(
 					"The account is deleted, but Meta still sends its webhooks to this site: {0}. Remove the app from the WhatsApp Business Account in Meta Business Manager."
-				).format(e),
+				).format(str(e)),
 				indicator="orange",
 				alert=True,
 			)
@@ -336,6 +345,19 @@ def _accounts_sharing_waba(account_doc) -> list[str]:
 		pluck="account_name",
 		order_by="account_name",
 	)
+
+
+def download_photo(url: str | None) -> requests.Response | None:
+	"""Download a profile photo from the URL Meta gave, which must be a public https host."""
+	if not url:
+		return None
+	validate_outbound_url(url, _("Profile photo URL"))
+	# a redirect could lead to a host the check above never saw
+	photo = requests.get(url, timeout=30, allow_redirects=False)
+	photo.raise_for_status()
+	if photo.is_redirect:
+		raise requests.TooManyRedirects(_("Profile photo URL redirected"))
+	return photo
 
 
 def _client_for(account_doc):

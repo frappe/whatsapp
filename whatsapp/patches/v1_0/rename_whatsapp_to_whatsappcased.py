@@ -15,7 +15,8 @@ DOCTYPE_RENAMES = [
 
 
 def _binary_exists(doctype, name):
-	rows = frappe.db.sql(
+	# doctype is "Module Def" or "DocType", never user input
+	rows = frappe.db.sql(  # nosemgrep
 		f"SELECT 1 FROM `tab{doctype}` WHERE BINARY name = %s LIMIT 1", (name,)
 	)
 	return bool(rows)

@@ -5,15 +5,21 @@ from unittest.mock import MagicMock, patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
+from requests import HTTPError
 
 from whatsapp.whatsapp.api.whatsapp import WhatsApp
 from whatsapp.whatsapp.flows.meta_fixtures import flow_list, flow_row
 
 REQUESTS = "whatsapp.whatsapp.api.whatsapp.requests"
+RESOLVE = "whatsapp.whatsapp.api.outbound_url.socket.getaddrinfo"
+PUBLIC_HOST = [(2, 1, 6, "", ("157.240.1.1", 443))]
+PRIVATE_HOST = [(2, 1, 6, "", ("10.0.0.5", 443))]
 
 
-def response(body: dict | None = None, text: str = "") -> MagicMock:
-	return MagicMock(json=MagicMock(return_value=body), text=text)
+def response(body: dict | None = None, text: str = "", status: int = 200) -> MagicMock:
+	return MagicMock(
+		json=MagicMock(return_value=body), text=text, status_code=status, is_redirect=300 <= status < 400
+	)
 
 
 class IntegrationTestFlowGraphCalls(IntegrationTestCase):
@@ -38,13 +44,56 @@ class IntegrationTestFlowGraphCalls(IntegrationTestCase):
 		self.assertEqual(second_call.kwargs["params"], {"after": "CURSOR_2"})
 
 	def test_the_flow_json_is_downloaded_from_the_presigned_url_without_the_access_token(self):
-		with patch(REQUESTS) as requests:
-			requests.get.return_value = response(text='{"version": "7.3", "screens": []}')
+		with patch(REQUESTS) as requests, patch(RESOLVE, return_value=PUBLIC_HOST):
+			requests.request.return_value = response(text='{"version": "7.3", "screens": []}')
 
 			flow_json = self.client.download_flow_json("https://scontent.xx.fbcdn.net/flow.json?sig=1")
 
 		self.assertEqual(flow_json, '{"version": "7.3", "screens": []}')
-		self.assertNotIn("secret", str(requests.get.call_args))
+		self.assertNotIn("secret", str(requests.request.call_args))
+		self.assertFalse(requests.request.call_args.kwargs["allow_redirects"])
+
+	def test_the_flow_json_is_not_downloaded_from_a_private_or_plain_http_host(self):
+		cases = [
+			("https://cdn.example.com/flow.json", PRIVATE_HOST),
+			("http://scontent.xx.fbcdn.net/flow.json", PUBLIC_HOST),
+		]
+		for url, host in cases:
+			with self.subTest(url=url), patch(REQUESTS) as requests, patch(RESOLVE, return_value=host):
+				with self.assertRaises(frappe.ValidationError):
+					self.client.download_flow_json(url)
+				requests.request.assert_not_called()
+
+	def test_a_redirect_from_the_api_is_refused_and_its_body_is_not_logged(self):
+		with patch(REQUESTS) as requests, patch("whatsapp.whatsapp.api.utils.log") as log:
+			requests.HTTPError = HTTPError
+			requests.request.return_value = response(text="internal reply", status=302)
+
+			with self.assertRaisesRegex(HTTPError, "redirect"):
+				self.client.get_flow("7001")
+
+		self.assertFalse(requests.request.call_args.kwargs["allow_redirects"])
+		self.assertNotIn("internal reply", str(log.call_args_list))
+
+	def test_an_api_url_saved_before_the_checks_is_refused_when_a_call_is_made(self):
+		client = WhatsApp(
+			frappe._dict(
+				business_id="waba_1",
+				app_id="app",
+				access_token="secret",
+				phone_number_id="phone",
+				base_url="https://proxy.example.com",
+			)
+		)
+		with (
+			patch(REQUESTS) as requests,
+			patch(RESOLVE, return_value=PRIVATE_HOST),
+			patch.dict(frappe.conf, {"allow_tests": False}),
+		):
+			with self.assertRaisesRegex(frappe.ValidationError, "public host"):
+				client.get_flow("7001")
+
+		requests.request.assert_not_called()
 
 	def test_flow_json_is_uploaded_as_a_multipart_flow_json_asset(self):
 		with patch(REQUESTS) as requests:
