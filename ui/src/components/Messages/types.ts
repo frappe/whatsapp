@@ -204,6 +204,8 @@ export interface ReactPayload {
  * Slots: `avatar` (`{ message }`) — renders nothing, and reserves no width, unless supplied.
  * `actions` (`{ message, windowOpen }`) — host buttons beside the built-in ones.
  */
+export type MessageBubbleVariant = "subtle" | "tinted";
+
 export interface MessageListProps {
   /** oldest first, as {@link MessagesController.messages} holds them */
   messages: WhatsAppMessage[];
@@ -216,6 +218,12 @@ export interface MessageListProps {
   error?: unknown;
   /** applied to every message row, for a host that needs to find rows in the DOM */
   rowClass?: string;
+  /**
+   * default "subtle": gray bodies, the time and ticks under each bubble. "tinted": outgoing
+   * bubbles in green, the time and ticks inside the bubble (under it when the message has
+   * buttons), and consecutive bubbles from one side drawn close together.
+   */
+  variant?: MessageBubbleVariant;
   /** default true; false drops each bubble's reply button, for a thread the host won't answer */
   canReply?: boolean;
   /** default true; pass `serviceWindow?.status === "open"`. False drops reply and react
@@ -274,6 +282,8 @@ export interface MessageListProps {
  */
 export interface MessageBubbleProps {
   message: WhatsAppMessage;
+  /** default "subtle"; see {@link MessageListProps.variant} */
+  variant?: MessageBubbleVariant;
   /** default "Contact" — used for anything `Incoming`; `youLabel` covers `Outgoing` */
   senderName?: string;
   /** default "You" */

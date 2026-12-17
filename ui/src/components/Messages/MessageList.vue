@@ -3,11 +3,12 @@ import { computed, onBeforeUnmount, ref } from "vue";
 import { Button, LoadingIndicator, dayjsLocal } from "frappe-ui";
 import MessageBubble from "./MessageBubble.vue";
 import ReactionPicker, { REACTION_EMOJIS } from "../common/ReactionPicker.vue";
-import type { MessageListProps, ReactPayload, WhatsAppMessage } from "./types";
+import type { MessageListProps, ReactPayload, WhatsAppDirection, WhatsAppMessage } from "./types";
 
 const props = withDefaults(defineProps<MessageListProps>(), {
 	messages: () => [],
 	rowClass: "",
+	variant: "subtle",
 	canReply: true,
 	windowOpen: true,
 	senderName: "Contact",
@@ -40,7 +41,7 @@ const FLASH_MS = 1000;
 
 type Row =
 	| { kind: "separator"; key: string; label: string }
-	| { kind: "message"; key: string; message: WhatsAppMessage };
+	| { kind: "message"; key: string; message: WhatsAppMessage; followsSameSide: boolean };
 
 function dayLabel(creation: string) {
 	const day = dayjsLocal(creation);
@@ -54,13 +55,17 @@ function dayLabel(creation: string) {
 const rows = computed<Row[]>(() => {
 	const out: Row[] = [];
 	let previousDay = "";
+	let previousDirection: WhatsAppDirection | undefined;
 	for (const message of props.messages) {
 		const day = dayjsLocal(message.creation).format("YYYY-MM-DD");
 		if (day !== previousDay) {
 			previousDay = day;
+			previousDirection = undefined;
 			out.push({ kind: "separator", key: `day-${day}`, label: dayLabel(message.creation) });
 		}
-		out.push({ kind: "message", key: message.name, message });
+		const followsSameSide = message.direction === previousDirection;
+		previousDirection = message.direction;
+		out.push({ kind: "message", key: message.name, message, followsSameSide });
 	}
 	return out;
 });
@@ -151,12 +156,14 @@ onBeforeUnmount(() => {
 			</div>
 		</div>
 
-		<ul v-else role="list" class="flex flex-col gap-3">
+		<!-- tinted: bubbles from one side sit close together, a change of side opens a gap -->
+		<ul v-else role="list" class="flex flex-col" :class="{ 'gap-3': variant !== 'tinted' }">
 			<template v-for="row in rows" :key="row.key">
 				<li
 					v-if="row.kind === 'separator'"
 					role="presentation"
 					class="flex items-center gap-3 py-1"
+					:class="{ 'mt-4 first:mt-0': variant === 'tinted' }"
 				>
 					<!-- a border, not a background: `bg-` registers `surface` only, so
 					     `bg-outline-*` produces no colour at all -->
@@ -173,6 +180,7 @@ onBeforeUnmount(() => {
 						rowClass,
 						row.message.direction == 'Outgoing' ? 'flex-row-reverse' : '',
 						flashed === row.message.name ? 'ring-2 ring-outline-blue-3' : '',
+						variant === 'tinted' ? (row.followsSameSide ? 'mt-0.5' : 'mt-2.5') : '',
 					]"
 				>
 					<!--
@@ -186,6 +194,7 @@ onBeforeUnmount(() => {
 
 					<MessageBubble
 						:message="row.message"
+						:variant="variant"
 						:can-reply="canReply && windowOpen"
 						:sender-name="senderName"
 						:you-label="youLabel"
