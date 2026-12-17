@@ -24,6 +24,13 @@ def validate_outbound_url(url: str, label: str) -> None:
 		frappe.throw(_("{0} must point to a public host").format(label))
 
 
+def validate_api_url(url: str, label: str) -> None:
+	"""The WhatsApp API URL. A test site (`allow_tests` in site config) may point it at a local mock of Meta."""
+	if frappe.conf.allow_tests:
+		return
+	validate_outbound_url(url, label)
+
+
 def get_host(url: str, label: str) -> str:
 	"""The host requests connects to. A URL that two parsers read differently is refused."""
 	try:

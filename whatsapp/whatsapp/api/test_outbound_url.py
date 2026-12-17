@@ -7,7 +7,7 @@ from unittest.mock import patch
 import frappe
 from frappe.tests import UnitTestCase
 
-from whatsapp.whatsapp.api.outbound_url import validate_outbound_url
+from whatsapp.whatsapp.api.outbound_url import validate_api_url, validate_outbound_url
 
 RESOLVE = "whatsapp.whatsapp.api.outbound_url.socket.getaddrinfo"
 
@@ -76,3 +76,14 @@ class TestValidateOutboundUrl(UnitTestCase):
 	def test_a_host_with_a_label_too_long_to_look_up_is_refused(self):
 		with self.assertRaisesRegex(frappe.ValidationError, "Cannot find the host"):
 			validate_outbound_url(f"https://{'a' * 64}.example.com", "API URL")
+
+	def test_a_local_api_url_is_accepted_only_on_a_test_site(self):
+		with patch.dict(frappe.conf, {"allow_tests": False}):
+			with self.assertRaisesRegex(frappe.ValidationError, "https URL"):
+				validate_api_url("http://127.0.0.1:9", "API URL")
+
+		with patch.dict(frappe.conf, {"allow_tests": True}):
+			validate_api_url("http://127.0.0.1:9", "API URL")
+			# other outbound URLs stay checked
+			with self.assertRaisesRegex(frappe.ValidationError, "https URL"):
+				validate_outbound_url("http://127.0.0.1:9", "Profile photo URL")

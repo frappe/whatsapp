@@ -85,7 +85,11 @@ class IntegrationTestFlowGraphCalls(IntegrationTestCase):
 				base_url="https://proxy.example.com",
 			)
 		)
-		with patch(REQUESTS) as requests, patch(RESOLVE, return_value=PRIVATE_HOST):
+		with (
+			patch(REQUESTS) as requests,
+			patch(RESOLVE, return_value=PRIVATE_HOST),
+			patch.dict(frappe.conf, {"allow_tests": False}),
+		):
 			with self.assertRaisesRegex(frappe.ValidationError, "public host"):
 				client.get_flow("7001")
 
