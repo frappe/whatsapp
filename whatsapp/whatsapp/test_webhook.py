@@ -88,7 +88,7 @@ class TestWebhookNotifications(IntegrationTestCase):
 		token = f"verify_{secrets.token_hex(8)}"
 		frappe.db.set_single_value("WA Settings", "webhook_verify_token", token)
 
-		frappe.form_dict = frappe._dict(
+		frappe.local.form_dict = frappe._dict(
 			{
 				"hub.mode": "subscribe",
 				"hub.verify_token": token,
@@ -106,7 +106,7 @@ class TestWebhookNotifications(IntegrationTestCase):
 		"""GET handler returns 403 text/plain when verify token doesn't match."""
 		frappe.db.set_single_value("WA Settings", "webhook_verify_token", "correct_token")
 
-		frappe.form_dict = frappe._dict(
+		frappe.local.form_dict = frappe._dict(
 			{
 				"hub.mode": "subscribe",
 				"hub.verify_token": "wrong_token",

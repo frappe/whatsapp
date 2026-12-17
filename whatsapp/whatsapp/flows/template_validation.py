@@ -1,6 +1,8 @@
 # Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and Contributors
 # See license.txt
 
+import ast
+
 import frappe
 from frappe import _
 
@@ -215,7 +217,7 @@ def _validate_condition(where: str, condition: str | None) -> None:
 	if not condition:
 		return
 	try:
-		compile(condition, "<condition>", "eval")
+		ast.parse(condition, mode="eval")
 	except SyntaxError as e:
 		frappe.throw(_("{0}: the condition is not a Python expression: {1}").format(where, e.msg))
 
