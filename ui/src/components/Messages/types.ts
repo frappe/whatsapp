@@ -235,6 +235,8 @@ export interface MessageListProps {
   replyingToLabel?: string;
   /** default "Failed to send message" */
   failedMessageLabel?: string;
+  /** default "File not downloaded" — a media message whose file the server does not have */
+  fileMissingLabel?: string;
   /** default "React" — accessible name of the reaction trigger */
   reactLabel?: string;
   /** default "No messages yet" */
@@ -288,6 +290,8 @@ export interface MessageBubbleProps {
   replyingToLabel?: string;
   /** default "Failed to send message" */
   failedMessageLabel?: string;
+  /** default "File not downloaded" — a media message whose file the server does not have */
+  fileMissingLabel?: string;
   /** default "Form submitted" — a Flow response with no answers */
   flowSubmittedLabel?: string;
   /** default "Hidden: the form marks this answer as sensitive" — tooltip on a masked answer */
