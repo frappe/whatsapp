@@ -24,6 +24,11 @@ export function contentTypeFromMime(mimeType?: string): MediaKind {
   return "document";
 }
 
+/** Until the server has the file, `media_url` is empty or holds only a document's name. */
+export function hasFile(attachment: MediaAttachment): boolean {
+  return Boolean(attachment.media_url?.includes("/"));
+}
+
 /** Filename to show for an attachment, falling back to the media URL's basename. */
 export function documentName(
   attachment: MediaAttachment,

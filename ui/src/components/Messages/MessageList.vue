@@ -16,6 +16,7 @@ const props = withDefaults(defineProps<MessageListProps>(), {
 	replyLabel: "Reply",
 	replyingToLabel: "Replying to",
 	failedMessageLabel: "Failed to send message",
+	fileMissingLabel: "File not downloaded",
 	reactLabel: "React",
 	emptyLabel: "No messages yet",
 	emptyDescription: "Messages sent to and from this contact will appear here.",
@@ -193,6 +194,7 @@ onBeforeUnmount(() => {
 						:reply-label="replyLabel"
 						:replying-to-label="replyingToLabel"
 						:failed-message-label="failedMessageLabel"
+						:file-missing-label="fileMissingLabel"
 						:flow-submitted-label="flowSubmittedLabel"
 						:flow-sensitive-label="flowSensitiveLabel"
 						:flow-yes-label="flowYesLabel"

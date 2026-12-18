@@ -175,6 +175,7 @@ response payloads. Filtering the list on Level = Error is usually the fastest wa
 | Reactions | Send and receive emoji reactions. |
 | Read receipts | Optional per account: tick **Auto Send Read Receipts** on the WA Account. |
 | Media | Attach an image, document, video or audio file to an outgoing message. It is uploaded to Meta at send time. |
+| Incoming media | Photos, documents, videos, voice notes and stickers are downloaded in the background and saved as private files on the `WA Message`, with their caption. A file over the site's maximum file size is not downloaded. A failed download is written to WA Log and tried again daily, for the 7 days that Meta keeps the file. |
 | Interactive | Quick reply buttons (up to 3) and list messages (up to 10 items). |
 
 ### Templates
@@ -758,7 +759,7 @@ Not implemented yet. **P1** items should land before a stable public release.
 
 | Priority | Item | Details |
 |---|---|---|
-| P2 | Media download on webhook | Incoming media keeps only metadata (`media_id`, `mime_type`, `media_url`); the file is never fetched. Pulling it into a Frappe `File` needs a background job plus a realtime update so the form reflects the download. Flow uploads (photos and documents) need it too. |
+| P2 | Flow upload download | Photos and documents that a customer uploads in a Flow keep only their metadata; the file is never fetched. Media messages are downloaded. |
 | P2 | Manual "Mark as read" | Read receipts are automatic per account only. Add a button to mark a single incoming message as read. |
 | P2 | Send scheduling | Messages are sent immediately on submit. No delayed or time-zone-aware sends. |
 | P2 | Contact enrichment | `WA Profile` stores only the phone number and display name. No profile photo or other contact metadata from Meta. Accounts already fetch their own number and photo. |

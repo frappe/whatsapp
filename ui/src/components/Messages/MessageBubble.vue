@@ -6,7 +6,13 @@ import FlowAnswers from "./FlowAnswers.vue";
 import TemplateButtons from "./TemplateButtons.vue";
 import TemplateContent from "./TemplateContent.vue";
 import { formatWhatsAppMessage } from "../../utils/formatMessage";
-import { contentTypeFromMime, documentMeta, documentName, hasCaption } from "../../utils/media";
+import {
+	contentTypeFromMime,
+	documentMeta,
+	documentName,
+	hasCaption,
+	hasFile,
+} from "../../utils/media";
 import type {
 	MessageBubbleProps,
 	WhatsAppDirection,
@@ -22,6 +28,7 @@ const props = withDefaults(defineProps<MessageBubbleProps>(), {
 	replyLabel: "Reply",
 	replyingToLabel: "Replying to",
 	failedMessageLabel: "Failed to send message",
+	fileMissingLabel: "File not downloaded",
 	flowSubmittedLabel: "Form submitted",
 	flowSensitiveLabel: "Hidden: the form marks this answer as sensitive",
 	flowYesLabel: "Yes",
@@ -130,6 +137,19 @@ function nameFor(direction?: WhatsAppDirection) {
 				<div v-else-if="contentType == 'text'" class="flex flex-col gap-2">
 					<div v-html="formatWhatsAppMessage(message.message)" />
 					<TemplateButtons v-if="isFlowSend" :buttons="flowSendButtons" />
+				</div>
+				<div v-else-if="!hasFile(message)" class="flex flex-col gap-1.5">
+					<div class="flex min-w-0 items-center gap-2 text-ink-gray-6">
+						<span class="lucide-file-x size-4 shrink-0" aria-hidden="true" />
+						<span class="truncate">{{ documentName(message, fileMissingLabel) }}</span>
+						<span v-if="message.media_url" class="shrink-0 text-sm">
+							{{ fileMissingLabel }}
+						</span>
+					</div>
+					<div
+						v-if="hasCaption(message.message)"
+						v-html="formatWhatsAppMessage(message.message)"
+					/>
 				</div>
 				<div v-else-if="contentType == 'image'">
 					<a :href="message.media_url" target="_blank" rel="noopener noreferrer">
