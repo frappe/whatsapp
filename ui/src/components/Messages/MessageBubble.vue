@@ -141,10 +141,14 @@ function nameFor(direction?: WhatsAppDirection) {
 				<div v-else-if="!hasFile(message)" class="flex flex-col gap-1.5">
 					<div class="flex min-w-0 items-center gap-2 text-ink-gray-6">
 						<span class="lucide-file-x size-4 shrink-0" aria-hidden="true" />
-						<span class="truncate">{{ documentName(message, fileMissingLabel) }}</span>
-						<span v-if="message.media_url" class="shrink-0 text-sm">
-							{{ fileMissingLabel }}
-						</span>
+						<div class="flex min-w-0 flex-col">
+							<div :title="documentName(message, fileMissingLabel)" class="truncate">
+								{{ documentName(message, fileMissingLabel) }}
+							</div>
+							<div v-if="message.media_url" class="text-sm">
+								{{ fileMissingLabel }}
+							</div>
+						</div>
 					</div>
 					<div
 						v-if="hasCaption(message.message)"
@@ -192,8 +196,8 @@ function nameFor(direction?: WhatsAppDirection) {
 					/>
 				</div>
 				<div v-else-if="contentType == 'audio'">
-					<!-- the native player has a ~300px min width, so it must be allowed to shrink -->
-					<audio :src="message.media_url" controls class="w-full" />
+					<!-- a fixed width: the bubble is sized by its content, so w-full would be 0 -->
+					<audio :src="message.media_url" controls class="w-[300px] max-w-full" />
 				</div>
 				<div v-else-if="contentType == 'video'">
 					<video
