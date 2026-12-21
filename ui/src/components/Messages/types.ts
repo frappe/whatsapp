@@ -229,6 +229,12 @@ export interface MessageListProps {
   /** default true; pass `serviceWindow?.status === "open"`. False drops reply and react
    *  (Meta error 131047), not the `actions` slot */
   windowOpen?: boolean;
+  /**
+   * default false. True draws a phone's message menu: a long press on a bubble opens a
+   * bottom sheet (react, reply, copy), and the hover buttons and right-click menu are off.
+   * False: hover buttons, and right-click opens the same actions as a menu.
+   */
+  phone?: boolean;
 
   // — chrome (English defaults; override to translate) —
   /** default "Contact" — the other participant, named on every incoming bubble */
@@ -245,6 +251,14 @@ export interface MessageListProps {
   failedMessageLabel?: string;
   /** default "React" — accessible name of the reaction trigger */
   reactLabel?: string;
+  /** default "Copy" — the menu item that copies a message's text */
+  copyLabel?: string;
+  /** default "Copied" — toast after Copy */
+  copiedLabel?: string;
+  /** default "Couldn't copy. Select the text and copy it instead." */
+  copyFailedLabel?: string;
+  /** default "Message actions" — accessible name of the phone's message sheet */
+  messageActionsLabel?: string;
   /** default "No messages yet" */
   emptyLabel?: string;
   /** default "Messages sent to and from this contact will appear here." — pass "" to omit */
