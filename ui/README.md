@@ -157,6 +157,14 @@ land on it as fall-through attrs and be stamped into the DOM. Its actions are **
 `@reply` to `setReplyTo` so a message picked in the list becomes the reply the input quotes,
 and `@react` to `react()`.
 
+Each bubble has a **message menu** with the same actions as its hover buttons, plus Copy:
+right-click opens it as a menu (React is a submenu of the six emojis, the agent's own one
+marked; picking it again removes it). The browser's own menu stays on selected text, links
+and media. Pass `phone` on a phone: the hover buttons and the right-click menu are off, and a
+long press on a bubble opens a bottom sheet with the emoji row, Reply and Copy. Copy takes the
+text the bubble shows (a template's rendered body, a text, or a caption) and toasts
+`copiedLabel`.
+
 If the host can run on a site where the WhatsApp app is not installed or not set up, pass
 `enabled` (a ref or getter). While it is false, `useMessages()` fetches nothing and joins no
 realtime room, so the host does not get an "App whatsapp is not installed" error.

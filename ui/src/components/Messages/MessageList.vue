@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from "vue";
-import { Button, LoadingIndicator, dayjsLocal } from "frappe-ui";
+import { Button, ContextMenu, LoadingIndicator, dayjsLocal, toast } from "frappe-ui";
 import MessageBubble from "./MessageBubble.vue";
+import MessageSheet from "./MessageSheet.vue";
 import ReactionPicker, { REACTION_EMOJIS } from "../common/ReactionPicker.vue";
+import { getMessageActions, hasMessageActions } from "./messageActions";
+import { longPressHandler } from "../../utils/longPress";
 import type { MessageListProps, ReactPayload, WhatsAppDirection, WhatsAppMessage } from "./types";
 
 const props = withDefaults(defineProps<MessageListProps>(), {
@@ -18,6 +21,10 @@ const props = withDefaults(defineProps<MessageListProps>(), {
 	replyingToLabel: "Replying to",
 	failedMessageLabel: "Failed to send message",
 	reactLabel: "React",
+	copyLabel: "Copy",
+	copiedLabel: "Copied",
+	copyFailedLabel: "Couldn't copy. Select the text and copy it instead.",
+	messageActionsLabel: "Message actions",
 	emptyLabel: "No messages yet",
 	emptyDescription: "Messages sent to and from this contact will appear here.",
 	errorLabel: "Could not load messages",
@@ -72,6 +79,108 @@ const rows = computed<Row[]>(() => {
 
 function ownReaction(message: WhatsAppMessage) {
 	return message.reactions?.find((reaction) => reaction.direction == "Outgoing")?.emoji;
+}
+
+// —— the message menu: right-click on a computer, a long press and a bottom sheet on a phone ——
+
+/** The message whose menu is open, or about to be. */
+const menuMessage = ref<WhatsAppMessage | null>(null);
+const contextMenuOpen = ref(false);
+const sheetOpen = ref(false);
+
+const menuActions = computed(() =>
+	menuMessage.value
+		? getMessageActions(menuMessage.value, {
+				canReply: props.canReply,
+				windowOpen: props.windowOpen,
+		  })
+		: null
+);
+
+const hasMenu = computed(() => Boolean(menuActions.value && hasMessageActions(menuActions.value)));
+
+const contextMenuOptions = computed(() => {
+	const message = menuMessage.value;
+	const actions = menuActions.value;
+	if (!message || !actions) return [];
+	const own = ownReaction(message);
+	return [
+		actions.canReply && {
+			label: props.replyLabel,
+			icon: "lucide-corner-up-left",
+			onClick: () => emit("reply", message),
+		},
+		actions.canReact && {
+			label: props.reactLabel,
+			icon: "lucide-smile-plus",
+			submenu: props.reactionEmojis.map((emoji) => ({
+				label: emoji,
+				selected: emoji == own,
+				onClick: () => react(message, emoji == own ? "" : emoji),
+			})),
+		},
+		actions.copyText && {
+			label: props.copyLabel,
+			icon: "lucide-copy",
+			onClick: () => copy(actions.copyText),
+		},
+	].filter(Boolean);
+});
+
+function messageAt(target: EventTarget | null): WhatsAppMessage | null {
+	const bubble = (target as Element | null)?.closest?.("[data-message-name]");
+	const name = bubble?.getAttribute("data-message-name");
+	return props.messages.find((message) => message.name === name) || null;
+}
+
+/**
+ * Picks the bubble under the pointer before the menu opens. The browser's own menu stays on
+ * selected text, links and media, and anywhere outside a bubble with something to offer.
+ */
+function onContextMenu(event: MouseEvent) {
+	menuMessage.value = messageAt(event.target);
+	const keepsNativeMenu =
+		!hasMenu.value ||
+		hasSelectionIn(event.target) ||
+		Boolean((event.target as Element).closest?.("a, img, video, audio"));
+	if (keepsNativeMenu) event.stopPropagation();
+}
+
+function hasSelectionIn(target: EventTarget | null) {
+	const selection = window.getSelection();
+	const bubble = (target as Element | null)?.closest?.("[data-message-name]");
+	return Boolean(selection?.toString() && bubble?.contains(selection.anchorNode));
+}
+
+/**
+ * A phone never gets the dropdown: its long press opens the sheet instead. A touch screen
+ * that is not a phone opens the menu by the menu's own long press, which sends no
+ * `contextmenu`, so the bubble is picked on the press itself.
+ */
+function setContextMenuOpen(open: boolean) {
+	contextMenuOpen.value = open && !props.phone && hasMenu.value;
+}
+
+const startLongPress = longPressHandler(() => {
+	if (hasMenu.value) sheetOpen.value = true;
+});
+
+function onPointerDown(event: PointerEvent) {
+	menuMessage.value = messageAt(event.target);
+	if (props.phone) startLongPress(event);
+}
+
+function react(message: WhatsAppMessage, emoji: string) {
+	emit("react", { messageName: message.name, emoji });
+}
+
+async function copy(text: string) {
+	try {
+		await navigator.clipboard.writeText(text);
+		toast.success(props.copiedLabel);
+	} catch {
+		toast.error(props.copyFailedLabel);
+	}
 }
 
 // Scoped to this list: two lists on one page would otherwise fight over `document`, and a
@@ -156,90 +265,130 @@ onBeforeUnmount(() => {
 			</div>
 		</div>
 
-		<!-- tinted: bubbles from one side sit close together, a change of side opens a gap -->
-		<ul v-else role="list" class="flex flex-col" :class="{ 'gap-3': variant !== 'tinted' }">
-			<template v-for="row in rows" :key="row.key">
-				<li
-					v-if="row.kind === 'separator'"
-					role="presentation"
-					class="flex items-center gap-3 py-1"
-					:class="{ 'mt-4 first:mt-0': variant === 'tinted' }"
-				>
-					<!-- a border, not a background: `bg-` registers `surface` only, so
+		<!--
+			One menu for the whole list, so a long thread holds one menu rather than one per bubble.
+			The capture listener picks the bubble before the menu's own listener opens it.
+		-->
+		<ContextMenu
+			v-else
+			:open="contextMenuOpen"
+			:options="contextMenuOptions"
+			@update:open="setContextMenuOpen"
+		>
+			<!-- tinted: bubbles from one side sit close together, a change of side opens a gap -->
+			<ul
+				role="list"
+				class="flex flex-col"
+				:class="{ 'gap-3': variant !== 'tinted' }"
+				@contextmenu.capture="onContextMenu"
+				@pointerdown="onPointerDown"
+			>
+				<template v-for="row in rows" :key="row.key">
+					<li
+						v-if="row.kind === 'separator'"
+						role="presentation"
+						class="flex items-center gap-3 py-1"
+						:class="{ 'mt-4 first:mt-0': variant === 'tinted' }"
+					>
+						<!-- a border, not a background: `bg-` registers `surface` only, so
 					     `bg-outline-*` produces no colour at all -->
-					<span class="flex-1 border-t border-outline-gray-2" />
-					<span class="text-xs text-ink-gray-6">{{ row.label }}</span>
-					<span class="flex-1 border-t border-outline-gray-2" />
-				</li>
+						<span class="flex-1 border-t border-outline-gray-2" />
+						<span class="text-xs text-ink-gray-6">{{ row.label }}</span>
+						<span class="flex-1 border-t border-outline-gray-2" />
+					</li>
 
-				<li
-					v-else
-					:ref="(el) => registerRow(row.message.name, el)"
-					class="group flex gap-2 rounded-6 transition-shadow [contain-intrinsic-size:auto_5rem] [content-visibility:auto]"
-					:class="[
-						rowClass,
-						row.message.direction == 'Outgoing' ? 'flex-row-reverse' : '',
-						flashed === row.message.name ? 'ring-2 ring-outline-blue-3' : '',
-						variant === 'tinted' ? (row.followsSameSide ? 'mt-0.5' : 'mt-2.5') : '',
-					]"
-				>
-					<!--
+					<li
+						v-else
+						:ref="(el) => registerRow(row.message.name, el)"
+						class="group flex gap-2 rounded-6 transition-shadow [contain-intrinsic-size:auto_5rem] [content-visibility:auto]"
+						:class="[
+							rowClass,
+							row.message.direction == 'Outgoing' ? 'flex-row-reverse' : '',
+							flashed === row.message.name ? 'ring-2 ring-outline-blue-3' : '',
+							variant === 'tinted'
+								? row.followsSameSide
+									? 'mt-0.5'
+									: 'mt-2.5'
+								: '',
+						]"
+					>
+						<!--
 						`empty:hidden` so a slot that renders nothing for this message — an
 						outgoing one, say — costs no width and no gap. Aligned to the top of the
 						bubble rather than the bottom of the row, which is under the footer.
 					-->
-					<div v-if="$slots.avatar" class="shrink-0 self-start empty:hidden">
-						<slot name="avatar" :message="row.message" />
-					</div>
+						<div v-if="$slots.avatar" class="shrink-0 self-start empty:hidden">
+							<slot name="avatar" :message="row.message" />
+						</div>
 
-					<MessageBubble
-						:message="row.message"
-						:variant="variant"
-						:can-reply="canReply && windowOpen"
-						:sender-name="senderName"
-						:you-label="youLabel"
-						:reacted-by-label="reactedByLabel"
-						:reply-label="replyLabel"
-						:replying-to-label="replyingToLabel"
-						:failed-message-label="failedMessageLabel"
-						:flow-submitted-label="flowSubmittedLabel"
-						:flow-sensitive-label="flowSensitiveLabel"
-						:flow-yes-label="flowYesLabel"
-						:flow-no-label="flowNoLabel"
-						:flow-one-file-label="flowOneFileLabel"
-						:flow-files-label="flowFilesLabel"
-						@reply="emit('reply', $event)"
-						@jump-to="scrollToMessage"
-					>
-						<!-- the bubble owns the reveal and the Failed guard for this whole pair -->
-						<template #actions>
-							<ReactionPicker
-								v-if="windowOpen"
-								:emojis="reactionEmojis"
-								:selected="ownReaction(row.message)"
-								@select="
-									emit('react', { messageName: row.message.name, emoji: $event })
-								"
-							>
-								<Button variant="ghost" size="xs" :aria-label="reactLabel">
-									<template #icon>
-										<span
-											class="lucide-smile-plus size-4 text-ink-gray-7"
-											aria-hidden="true"
-										/>
-									</template>
-								</Button>
-							</ReactionPicker>
-							<slot
-								name="actions"
-								:message="row.message"
-								:window-open="windowOpen"
-							/>
-						</template>
-					</MessageBubble>
-				</li>
-			</template>
-		</ul>
+						<MessageBubble
+							:data-message-name="row.message.name"
+							:message="row.message"
+							:variant="variant"
+							:can-reply="canReply && windowOpen && !phone"
+							:sender-name="senderName"
+							:you-label="youLabel"
+							:reacted-by-label="reactedByLabel"
+							:reply-label="replyLabel"
+							:replying-to-label="replyingToLabel"
+							:failed-message-label="failedMessageLabel"
+							:flow-submitted-label="flowSubmittedLabel"
+							:flow-sensitive-label="flowSensitiveLabel"
+							:flow-yes-label="flowYesLabel"
+							:flow-no-label="flowNoLabel"
+							:flow-one-file-label="flowOneFileLabel"
+							:flow-files-label="flowFilesLabel"
+							@reply="emit('reply', $event)"
+							@jump-to="scrollToMessage"
+						>
+							<!-- the bubble owns the reveal and the Failed guard for this whole pair -->
+							<template #actions>
+								<ReactionPicker
+									v-if="windowOpen && !phone"
+									:emojis="reactionEmojis"
+									:selected="ownReaction(row.message)"
+									@select="
+										emit('react', {
+											messageName: row.message.name,
+											emoji: $event,
+										})
+									"
+								>
+									<Button variant="ghost" size="xs" :aria-label="reactLabel">
+										<template #icon>
+											<span
+												class="lucide-smile-plus size-4 text-ink-gray-7"
+												aria-hidden="true"
+											/>
+										</template>
+									</Button>
+								</ReactionPicker>
+								<slot
+									name="actions"
+									:message="row.message"
+									:window-open="windowOpen"
+								/>
+							</template>
+						</MessageBubble>
+					</li>
+				</template>
+			</ul>
+		</ContextMenu>
+
+		<MessageSheet
+			v-if="phone && menuMessage && menuActions"
+			v-model:open="sheetOpen"
+			:actions="menuActions"
+			:emojis="reactionEmojis"
+			:selected="ownReaction(menuMessage)"
+			:sheet-label="messageActionsLabel"
+			:react-label="reactLabel"
+			:reply-label="replyLabel"
+			:copy-label="copyLabel"
+			@react="menuMessage && react(menuMessage, $event)"
+			@reply="menuMessage && emit('reply', menuMessage)"
+			@copy="copy(menuActions.copyText)"
+		/>
 
 		<!--
 			Sticks to the host scroller's bottom edge, over whatever is scrolled under the
