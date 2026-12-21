@@ -13,7 +13,7 @@ from frappe.core.doctype.server_script.server_script_utils import (
 )
 from werkzeug.wrappers import Response
 
-from whatsapp.whatsapp.api.utils import log, normalize_template_status
+from whatsapp.whatsapp.api.utils import NOT_RATE_LIMITED, log, normalize_template_status
 from whatsapp.whatsapp.doctype.wa_message.wa_message import (
 	_get_whatsapp_client,
 	process_append_to,
@@ -29,7 +29,7 @@ MESSAGE_FIELDS = frozenset({"messages", "message_template_status_update"})
 
 
 # nosemgrep: guest-whitelisted-method
-@frappe.whitelist(allow_guest=True, methods=["GET", "POST"], rate_limit=None)
+@frappe.whitelist(allow_guest=True, methods=["GET", "POST"], **NOT_RATE_LIMITED)
 def handler():
 	"""Dispatch Meta webhook requests: GET verifies, POST delivers events."""
 	if frappe.request.method == "GET":
