@@ -66,6 +66,10 @@ def get_messages(references: str) -> list[dict]:
 
 	`references` is a client-supplied JSON list of `[doctype, docname]` pairs, so every
 	pair is checked for existence and read permission first.
+
+	Each incoming message also names its writer, from the WA Profile in `to`:
+	`sender_name` (the name the contact set in WhatsApp, "" when WhatsApp sent none) and
+	`sender_phone`. Outgoing messages have neither key.
 	"""
 	run_access_guards()
 
@@ -108,6 +112,7 @@ def get_messages(references: str) -> list[dict]:
 	_describe_flows(messages)
 	_resolve_replies(messages)
 	_attach_file_details(messages)
+	_attach_senders(messages)
 
 	return messages
 
@@ -548,6 +553,27 @@ def _attach_file_details(messages: list[dict]) -> None:
 		if file_info:
 			message["file_name"] = file_info.file_name
 			message["file_size"] = file_info.file_size
+
+
+def _attach_senders(messages: list[dict]) -> None:
+	"""Name the WA Profile that wrote each incoming message, in one batched query."""
+	incoming = [m for m in messages if m["direction"] == "Incoming" and m.get("to")]
+	if not incoming:
+		return
+
+	profiles = frappe.get_all(
+		"WA Profile",
+		filters={"name": ["in", list({m["to"] for m in incoming})]},
+		fields=["name", "profile_name", "phone_number"],
+	)
+	by_name = {p.name: p for p in profiles}
+
+	for message in incoming:
+		if profile := by_name.get(message["to"]):
+			# a profile created without a WhatsApp name holds the number as its name
+			has_name = profile.profile_name and profile.profile_name != profile.phone_number
+			message["sender_name"] = profile.profile_name if has_name else ""
+			message["sender_phone"] = profile.phone_number or ""
 
 
 def _get_permitted_message(name: str) -> Document:
