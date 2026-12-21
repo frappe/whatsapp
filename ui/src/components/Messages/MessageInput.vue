@@ -3,6 +3,7 @@
 import { computed, nextTick, ref, watch } from "vue";
 import { Button, Dropdown, FileUploader, Textarea, Tooltip } from "frappe-ui";
 import MediaPreviewDialog from "../common/MediaPreviewDialog.vue";
+import { getWriterName } from "./messageRuns";
 import { formatWhatsAppMessage } from "../../utils/formatMessage";
 import { contentTypeFromMime } from "../../utils/media";
 import type {
@@ -49,7 +50,7 @@ const draft = computed({
 });
 
 const replyToName = computed(() =>
-	props.replyTo?.direction === "Incoming" ? props.senderName : props.youLabel
+	props.replyTo?.direction === "Incoming" ? getWriterName(props.replyTo, props) : props.youLabel
 );
 
 // The window is a guess from the loaded messages, so it only informs; Meta's own refusal

@@ -58,4 +58,13 @@ describe("getWriterName", () => {
   it("names a quote of a message the list does not hold with senderName", () => {
     expect(getWriterName(undefined, fallback)).toBe("Contact");
   });
+
+  it("never asks the host to name an outgoing message", () => {
+    const getSenderName = () => {
+      throw new Error("asked for an outgoing message");
+    };
+    expect(getWriterName(message({ direction: "Outgoing" }), { ...fallback, getSenderName })).toBe(
+      "Contact"
+    );
+  });
 });

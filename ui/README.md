@@ -919,8 +919,9 @@ plain name, for example with a hover card:
 </MessageList>
 ```
 
-`MessageInput`'s reply preview and the reaction tooltip (`reactedByLabel`) still use
-`senderName`. All three components prefix a quoted name with `replyingToLabel` (default
+`MessageInput` takes the same `getSenderName` and names its reply preview the same way. A host
+that passes only `senderName` now sees it only as the last fallback. The reaction tooltip
+(`reactedByLabel`) still uses `senderName`. All three components prefix a quoted name with `replyingToLabel` (default
 `"Replying to"`).
 
 ### Realtime

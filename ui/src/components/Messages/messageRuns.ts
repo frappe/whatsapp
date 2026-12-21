@@ -11,10 +11,10 @@ export function isRunStart(message: WhatsAppMessage, previous?: WhatsAppMessage)
 
 /** Who wrote an incoming Message: the host's name for them, else WhatsApp's, else the number. */
 export function getWriterName(
-  message: WhatsAppMessage | undefined,
+  message: WhatsAppMessage | null | undefined,
   options: { getSenderName?: (message: WhatsAppMessage) => string; senderName: string }
 ): string {
-  if (!message) return options.senderName;
+  if (message?.direction !== "Incoming") return options.senderName;
   return (
     options.getSenderName?.(message) ||
     message.sender_name ||

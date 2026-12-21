@@ -580,8 +580,10 @@ export interface TemplatesController {
 export interface MessageInputProps {
   /** default "Type your message here..." */
   placeholder?: string;
-  /** default "Contact" — names an incoming message in the reply preview */
+  /** default "Contact" — names an incoming message in the reply preview when nothing else does */
   senderName?: string;
+  /** The host's name for an incoming message's writer, as on `MessageList`; names the reply preview. */
+  getSenderName?: (message: WhatsAppMessage) => string;
   /** default "You" */
   youLabel?: string;
   /** default "Upload Document" */

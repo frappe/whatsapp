@@ -561,6 +561,8 @@ def _attach_senders(messages: list[dict]) -> None:
 	if not incoming:
 		return
 
+	# reads past WA Profile permissions on purpose: the caller may already read these
+	# messages, and a writer's name and number are part of reading who sent them
 	profiles = frappe.get_all(
 		"WA Profile",
 		filters={"name": ["in", list({m["to"] for m in incoming})]},
