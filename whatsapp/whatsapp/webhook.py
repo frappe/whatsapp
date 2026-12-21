@@ -24,6 +24,7 @@ from whatsapp.whatsapp.doctype.wa_profile.wa_profile import (
 )
 from whatsapp.whatsapp.flows.receive import flow_response_fields
 from whatsapp.whatsapp.flows.webhook import handle_flow_event
+from whatsapp.whatsapp.media import MEDIA_TYPES, enqueue_download
 
 MESSAGE_FIELDS = frozenset({"messages", "message_template_status_update"})
 
@@ -185,13 +186,15 @@ def _create_incoming_message(msg: dict, account_name: str, contact_profile: dict
 			button_reply = interactive.get("button_reply", {})
 			list_reply = interactive.get("list_reply", {})
 			content = button_reply.get("title", "") or list_reply.get("title", "")
+		elif msg_type in MEDIA_TYPES:
+			content = msg.get(msg_type, {}).get("caption", "")
 		else:
 			content = ""
 		context_id = msg.get("context", {}).get("id") if msg.get("context") else None
 		reaction_emoji_val = None
 
 	media_fields = {}
-	if msg_type in ("image", "audio", "document", "video", "sticker"):
+	if msg_type in MEDIA_TYPES:
 		media = msg.get(msg_type, {})
 		media_fields = {
 			"media_id": media.get("id"),
@@ -227,6 +230,9 @@ def _create_incoming_message(msg: dict, account_name: str, contact_profile: dict
 	# incoming message never triggers an API send.
 	doc.flags.ignore_permissions = True
 	doc.submit()
+	if doc.media_id:
+		enqueue_download(doc.name)
+
 	account_doc = frappe.get_cached_doc("WA Account", account_name)
 	if not account_doc.disabled:
 		process_append_to(doc)

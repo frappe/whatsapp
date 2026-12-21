@@ -174,6 +174,7 @@ scheduler_events = {
 		"whatsapp.whatsapp.doctype.wa_template.wa_template.sync_all",
 		"whatsapp.whatsapp.flows.sync.sync_active_accounts",
 		"whatsapp.whatsapp.doctype.wa_account.wa_account.refresh_all_profiles",
+		"whatsapp.whatsapp.media.retry_missing_media",
 	],
 }
 

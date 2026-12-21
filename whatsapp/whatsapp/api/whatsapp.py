@@ -203,6 +203,16 @@ class WhatsApp:
 	def unblock_user(self, user: str) -> dict:
 		return self._request("DELETE", f"{self.phone_number_id}/block_users", json=_block_users_payload(user))
 
+	def get_media(self, media_id: str) -> dict:
+		return self._request("GET", media_id, params={"phone_number_id": self.phone_number_id})
+
+	def download_media(self, url: str) -> bytes:
+		"""`url` is the one `get_media` returned, which Meta expires after 5 minutes."""
+		validate_outbound_url(url, _("Media download URL"))
+		resp = send("GET", url, headers={"Authorization": f"Bearer {self.access_token}"}, timeout=60)
+		resp.raise_for_status()
+		return resp.content
+
 	def upload_media(self, file_content: bytes, mime_type: str, file_name: str) -> dict:
 		url = self._url(f"{self.phone_number_id}/media")
 		headers = {"Authorization": f"Bearer {self.access_token}"}
