@@ -331,12 +331,15 @@ export function useMessages(options: UseMessagesOptions): MessagesController {
   // A stable key, so a getter that rebuilds an equal array does not refetch on every tick.
   const referencesKey = computed(() => JSON.stringify(references()));
   // Another record or number is another conversation, so its number is decided afresh.
+  // The messages follow the references alone, so a new number only asks about the conversation.
   watch(
     [referencesKey, recipient, enabled],
-    () => {
+    ([key, , on], previous) => {
       chosen.value = null;
       conversation.data = null;
-      reload();
+      const isSameRecord = previous && key === previous[0] && on === previous[2];
+      if (!isSameRecord) return reload();
+      if (on) reloadConversation()?.catch(() => {});
     },
     { immediate: true }
   );

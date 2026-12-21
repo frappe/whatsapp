@@ -150,6 +150,18 @@ describe("useMessages: the sending number", () => {
     expect(messages.defaultAccount).toBe("Sales India");
   });
 
+  it("asks about the new conversation, not the messages again, when the number changes", async () => {
+    const to = ref("+919812345678");
+    const messages = await conversation({ to });
+
+    to.value = "PROFILE-1";
+    await settle();
+
+    expect(calls("get_messages")).toHaveLength(1);
+    expect(calls("get_conversation").map(([, args]) => args.to)).toEqual(["+919812345678", "PROFILE-1"]);
+    expect(messages.needsAccount).toBe(true);
+  });
+
   it("asks nothing without a recipient", async () => {
     const messages = await conversation({ to: ref<string>() });
 

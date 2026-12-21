@@ -292,9 +292,10 @@ def send_flow(
 
 @frappe.whitelist()
 def get_conversation(reference_doctype: str, reference_docname: str, to: str) -> dict:
-	"""Which account a send from this record to `to` goes out on.
+	"""Which account a send from this record to `to` goes out on. `to` is a phone number or,
+	as `send_message` takes it, a WA Profile name.
 
-	`{"account": name}` when a linked conversation or the only serving account decides it.
+	`{"account": name}` when the given or a linked conversation or the only serving account decides it.
 	Otherwise `{"account": None, "accounts": [...], "default": name or None, "can_set_default": bool}`:
 	the app's default is a preselection the user can still change.
 	"""
@@ -308,6 +309,8 @@ def get_conversation(reference_doctype: str, reference_docname: str, to: str) ->
 		order_by="creation asc",
 	)
 	names = [account.name for account in accounts]
+	if to and (given := frappe.db.get_value("WA Profile", to, "whatsapp_account")) in names:
+		return {"account": given}
 	if profile := _linked_conversation(to, reference_doctype, reference_docname, names):
 		return {"account": frappe.db.get_value("WA Profile", profile, "whatsapp_account")}
 	if len(accounts) == 1:

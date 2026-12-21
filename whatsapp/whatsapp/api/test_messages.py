@@ -1918,6 +1918,20 @@ class IntegrationTestSendRules(WithoutHostAccessGuards, IntegrationTestCase):
 
 		self.assertEqual(get_conversation("ToDo", self.todo, self.phone), {"account": first})
 
+	def test_get_conversation_is_decided_by_a_given_conversation(self, _submit):
+		self._account()
+		second = self._account()
+		profile = get_or_create_profile(self.phone, second)
+
+		self.assertEqual(get_conversation("ToDo", self.todo, profile), {"account": second})
+
+	def test_a_given_conversation_of_an_account_that_cannot_serve_does_not_decide(self, _submit):
+		self._account()
+		self._account()
+		profile = get_or_create_profile(self.phone, self._account(disabled=1))
+
+		self.assertIsNone(get_conversation("ToDo", self.todo, profile)["account"])
+
 	def test_get_conversation_is_decided_by_the_only_account(self, _submit):
 		only = self._account()
 
