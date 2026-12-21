@@ -8,7 +8,7 @@ import type { MessageListProps, ReactPayload, WhatsAppDirection, WhatsAppMessage
 const props = withDefaults(defineProps<MessageListProps>(), {
 	messages: () => [],
 	rowClass: "",
-	variant: "subtle",
+	variant: "tinted",
 	canReply: true,
 	windowOpen: true,
 	senderName: "Contact",

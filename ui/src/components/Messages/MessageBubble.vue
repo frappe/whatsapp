@@ -16,7 +16,7 @@ import type {
 } from "./types";
 
 const props = withDefaults(defineProps<MessageBubbleProps>(), {
-	variant: "subtle",
+	variant: "tinted",
 	senderName: "Contact",
 	youLabel: "You",
 	reactedByLabel: "Reacted by",

@@ -219,9 +219,9 @@ export interface MessageListProps {
   /** applied to every message row, for a host that needs to find rows in the DOM */
   rowClass?: string;
   /**
-   * default "subtle": gray bodies, the time and ticks under each bubble. "tinted": outgoing
-   * bubbles in green, the time and ticks inside the bubble (under it when the message has
-   * buttons), and consecutive bubbles from one side drawn close together.
+   * default "tinted": outgoing bubbles in green, the time and ticks inside the bubble (under
+   * it when the message has buttons), and consecutive bubbles from one side drawn close
+   * together. "subtle": gray bodies, the time and ticks under each bubble.
    */
   variant?: MessageBubbleVariant;
   /** default true; false drops each bubble's reply button, for a thread the host won't answer */
@@ -282,7 +282,7 @@ export interface MessageListProps {
  */
 export interface MessageBubbleProps {
   message: WhatsAppMessage;
-  /** default "subtle"; see {@link MessageListProps.variant} */
+  /** default "tinted"; see {@link MessageListProps.variant} */
   variant?: MessageBubbleVariant;
   /** default "Contact" — used for anything `Incoming`; `youLabel` covers `Outgoing` */
   senderName?: string;
