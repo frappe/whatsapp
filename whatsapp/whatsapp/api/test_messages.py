@@ -355,13 +355,15 @@ class TestGetMessagesReferenceGuard(WithoutHostAccessGuards, UnitTestCase):
 class TestGetMessages(WithoutHostAccessGuards, UnitTestCase):
 	"""Shape of the wire model returned to a conversation view."""
 
-	def _run(self, rows, references=None, templates=None, files=None, links=None, hidden=()):
+	def _run(self, rows, references=None, templates=None, files=None, links=None, hidden=(), profiles=()):
 		"""`links` holds (profile, link_doctype, link_name) rows of WA Profile's links table;
-		`hidden` the (doctype, name) documents the user cannot read."""
+		`hidden` the (doctype, name) documents the user cannot read; `profiles` WA Profile rows.
+		WA Profile queries are counted in `self.profile_queries`."""
 		references = references if references is not None else [["ToDo", "TODO-0001"]]
 		templates = templates or {}
 		files = files or []
 		links = links or []
+		self.profile_queries = 0
 
 		def _exists(doctype, name=None, *args, **kwargs):
 			if doctype == "WA Template":
@@ -372,6 +374,9 @@ class TestGetMessages(WithoutHostAccessGuards, UnitTestCase):
 			if doctype == "File":
 				return [frappe._dict(f) for f in files]
 			filters = kwargs.get("filters") or {}
+			if doctype == "WA Profile":
+				self.profile_queries += 1
+				return [frappe._dict(p) for p in profiles if p["name"] in filters["name"][1]]
 			if doctype == "Dynamic Link":
 				return [
 					profile
@@ -425,6 +430,45 @@ class TestGetMessages(WithoutHostAccessGuards, UnitTestCase):
 		]
 		messages = self._run(rows, references=[["ToDo", "TODO-0001"]])
 		self.assertEqual([m["name"] for m in messages], ["m1"])
+
+	# --- senders ---------------------------------------------------------------------
+
+	def test_incoming_messages_name_their_writer_and_outgoing_ones_do_not(self):
+		rows = [
+			_message_row("m1", direction="Incoming", to="P1"),
+			_message_row("m2", direction="Outgoing", to="P1"),
+		]
+		profiles = [{"name": "P1", "profile_name": "Ravi", "phone_number": "+919930044551"}]
+		messages = self._by_name(self._run(rows, profiles=profiles))
+		self.assertEqual(messages["m1"]["sender_name"], "Ravi")
+		self.assertEqual(messages["m1"]["sender_phone"], "+919930044551")
+		self.assertNotIn("sender_name", messages["m2"])
+		self.assertNotIn("sender_phone", messages["m2"])
+
+	def test_a_profile_without_a_whatsapp_name_gives_an_empty_sender_name(self):
+		"""`get_or_create_profile` stores the number as the name when WhatsApp sent none."""
+		rows = [_message_row("m1", direction="Incoming", to="P1")]
+		profiles = [{"name": "P1", "profile_name": "+919820012345", "phone_number": "+919820012345"}]
+		message = self._run(rows, profiles=profiles)[0]
+		self.assertEqual(message["sender_name"], "")
+		self.assertEqual(message["sender_phone"], "+919820012345")
+
+	def test_senders_load_in_one_query_however_many_messages_and_writers(self):
+		rows = [
+			_message_row(f"m{i}", direction="Incoming", to=f"P{i % 3}", creation=f"2026-01-01 00:00:{i:02d}")
+			for i in range(12)
+		]
+		profiles = [
+			{"name": f"P{i}", "profile_name": f"Writer {i}", "phone_number": f"+1555000000{i}"}
+			for i in range(3)
+		]
+		messages = self._run(rows, profiles=profiles)
+		self.assertEqual(self.profile_queries, 1)
+		self.assertEqual({m["sender_name"] for m in messages}, {"Writer 0", "Writer 1", "Writer 2"})
+
+	def test_a_thread_with_no_incoming_message_skips_the_sender_query(self):
+		self._run([_message_row("m1")], profiles=[])
+		self.assertEqual(self.profile_queries, 0)
 
 	# --- linked conversations --------------------------------------------------------
 
@@ -1660,6 +1704,23 @@ class IntegrationTestGetMessagesThroughLinks(WithoutHostAccessGuards, Integratio
 
 		self.assertEqual([m["to"] for m in messages], [linked])
 		self.assertIsNone(messages[0]["reference_docname"])
+
+	def test_an_incoming_message_names_its_writer(self):
+		phone = f"+1{secrets.randbelow(10**10):010d}"
+		profile = get_or_create_profile(phone, self.account, "Priya", phone)
+		frappe.get_doc(
+			doctype="WA Message",
+			direction="Incoming",
+			whatsapp_account=self.account,
+			to=profile,
+			message="hello",
+		).insert()
+		link_profile(profile, "ToDo", self.todo)
+
+		[message] = get_messages(json.dumps([["ToDo", self.todo]]))
+
+		self.assertEqual(message["sender_name"], "Priya")
+		self.assertEqual(message["sender_phone"], frappe.db.get_value("WA Profile", profile, "phone_number"))
 
 	def test_a_linked_conversation_hides_messages_filed_under_a_record_the_user_cannot_read(self):
 		profile = self._incoming(f"+1{secrets.randbelow(10**10):010d}")

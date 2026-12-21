@@ -5,8 +5,9 @@ import MessageBubble from "./MessageBubble.vue";
 import MessageSheet from "./MessageSheet.vue";
 import ReactionPicker, { REACTION_EMOJIS } from "../common/ReactionPicker.vue";
 import { getMessageActions, hasMessageActions } from "./messageActions";
+import { getWriterName, isRunStart } from "./messageRuns";
 import { longPressHandler } from "../../utils/longPress";
-import type { MessageListProps, ReactPayload, WhatsAppDirection, WhatsAppMessage } from "./types";
+import type { MessageListProps, ReactPayload, WhatsAppMessage } from "./types";
 
 const props = withDefaults(defineProps<MessageListProps>(), {
 	messages: () => [],
@@ -48,7 +49,14 @@ const FLASH_MS = 1000;
 
 type Row =
 	| { kind: "separator"; key: string; label: string }
-	| { kind: "message"; key: string; message: WhatsAppMessage; followsSameSide: boolean };
+	| {
+			kind: "message";
+			key: string;
+			message: WhatsAppMessage;
+			followsSameSide: boolean;
+			/** the first incoming Message of a run from one writer: it carries the writer's name */
+			startsRun: boolean;
+	  };
 
 function dayLabel(creation: string) {
 	const day = dayjsLocal(creation);
@@ -58,24 +66,44 @@ function dayLabel(creation: string) {
 	return day.format("MMMM D, YYYY");
 }
 
-/** The conversation stays flat; the only structure imposed is a rule between calendar days. */
+/**
+ * The conversation stays flat: a rule between calendar days, and the writer's name over the
+ * first incoming Message of each run. A run ends at another writer, an outgoing Message or a
+ * day separator.
+ */
 const rows = computed<Row[]>(() => {
 	const out: Row[] = [];
 	let previousDay = "";
-	let previousDirection: WhatsAppDirection | undefined;
+	let previous: WhatsAppMessage | undefined;
 	for (const message of props.messages) {
 		const day = dayjsLocal(message.creation).format("YYYY-MM-DD");
 		if (day !== previousDay) {
 			previousDay = day;
-			previousDirection = undefined;
+			previous = undefined;
 			out.push({ kind: "separator", key: `day-${day}`, label: dayLabel(message.creation) });
 		}
-		const followsSameSide = message.direction === previousDirection;
-		previousDirection = message.direction;
-		out.push({ kind: "message", key: message.name, message, followsSameSide });
+		const followsSameSide = message.direction === previous?.direction;
+		const startsRun = isRunStart(message, previous);
+		previous = message;
+		out.push({ kind: "message", key: message.name, message, followsSameSide, startsRun });
 	}
 	return out;
 });
+
+const messagesByName = computed(
+	() => new Map(props.messages.map((message) => [message.name, message]))
+);
+
+function writerName(message?: WhatsAppMessage) {
+	return getWriterName(message, props);
+}
+
+/** The name a reply's quote shows for an incoming Message: whoever wrote the quoted one. */
+function quotedWriterName(message: WhatsAppMessage) {
+	return message.reply_to
+		? writerName(messagesByName.value.get(message.reply_to))
+		: props.senderName;
+}
 
 function ownReaction(message: WhatsAppMessage) {
 	return message.reactions?.find((reaction) => reaction.direction == "Outgoing")?.emoji;
@@ -302,7 +330,7 @@ onBeforeUnmount(() => {
 							row.message.direction == 'Outgoing' ? 'flex-row-reverse' : '',
 							flashed === row.message.name ? 'ring-2 ring-outline-blue-3' : '',
 							variant === 'tinted'
-								? row.followsSameSide
+								? row.followsSameSide && !row.startsRun
 									? 'mt-0.5'
 									: 'mt-2.5'
 								: '',
@@ -314,58 +342,83 @@ onBeforeUnmount(() => {
 						bubble rather than the bottom of the row, which is under the footer.
 					-->
 						<div v-if="$slots.avatar" class="shrink-0 self-start empty:hidden">
-							<slot name="avatar" :message="row.message" />
+							<slot
+								name="avatar"
+								:message="row.message"
+								:starts-run="row.startsRun"
+							/>
 						</div>
 
-						<MessageBubble
-							:data-message-name="row.message.name"
-							:message="row.message"
-							:variant="variant"
-							:can-reply="canReply && windowOpen && !phone"
-							:sender-name="senderName"
-							:you-label="youLabel"
-							:reacted-by-label="reactedByLabel"
-							:reply-label="replyLabel"
-							:replying-to-label="replyingToLabel"
-							:failed-message-label="failedMessageLabel"
-							:flow-submitted-label="flowSubmittedLabel"
-							:flow-sensitive-label="flowSensitiveLabel"
-							:flow-yes-label="flowYesLabel"
-							:flow-no-label="flowNoLabel"
-							:flow-one-file-label="flowOneFileLabel"
-							:flow-files-label="flowFilesLabel"
-							@reply="emit('reply', $event)"
-							@jump-to="scrollToMessage"
+						<!-- the name and the bubble share one column, so the bubble's width cap keeps its base -->
+						<div
+							class="flex min-w-0 flex-1 flex-col"
+							:class="
+								row.message.direction == 'Outgoing' ? 'items-end' : 'items-start'
+							"
 						>
-							<!-- the bubble owns the reveal and the Failed guard for this whole pair -->
-							<template #actions>
-								<ReactionPicker
-									v-if="windowOpen && !phone"
-									:emojis="reactionEmojis"
-									:selected="ownReaction(row.message)"
-									@select="
-										emit('react', {
-											messageName: row.message.name,
-											emoji: $event,
-										})
-									"
-								>
-									<Button variant="ghost" size="xs" :aria-label="reactLabel">
-										<template #icon>
-											<span
-												class="lucide-smile-plus size-4 text-ink-gray-7"
-												aria-hidden="true"
-											/>
-										</template>
-									</Button>
-								</ReactionPicker>
+							<div
+								v-if="row.startsRun"
+								class="mb-1 max-w-full truncate px-1 text-sm text-ink-gray-5"
+							>
 								<slot
-									name="actions"
+									name="sender"
 									:message="row.message"
-									:window-open="windowOpen"
-								/>
-							</template>
-						</MessageBubble>
+									:label="writerName(row.message)"
+								>
+									{{ writerName(row.message) }}
+								</slot>
+							</div>
+
+							<MessageBubble
+								:data-message-name="row.message.name"
+								:message="row.message"
+								:variant="variant"
+								:can-reply="canReply && windowOpen && !phone"
+								:sender-name="quotedWriterName(row.message)"
+								:you-label="youLabel"
+								:reacted-by-label="reactedByLabel"
+								:reply-label="replyLabel"
+								:replying-to-label="replyingToLabel"
+								:failed-message-label="failedMessageLabel"
+								:flow-submitted-label="flowSubmittedLabel"
+								:flow-sensitive-label="flowSensitiveLabel"
+								:flow-yes-label="flowYesLabel"
+								:flow-no-label="flowNoLabel"
+								:flow-one-file-label="flowOneFileLabel"
+								:flow-files-label="flowFilesLabel"
+								@reply="emit('reply', $event)"
+								@jump-to="scrollToMessage"
+							>
+								<!-- the bubble owns the reveal and the Failed guard for this whole pair -->
+								<template #actions>
+									<ReactionPicker
+										v-if="windowOpen && !phone"
+										:emojis="reactionEmojis"
+										:selected="ownReaction(row.message)"
+										@select="
+											emit('react', {
+												messageName: row.message.name,
+												emoji: $event,
+											})
+										"
+									>
+										<Button variant="ghost" size="xs" :aria-label="reactLabel">
+											<template #icon>
+												<span
+													class="lucide-smile-plus size-4 text-ink-gray-7"
+													aria-hidden="true"
+												/>
+											</template>
+										</Button>
+									</ReactionPicker>
+									<slot
+										name="actions"
+										:message="row.message"
+										:window-open="windowOpen"
+									/>
+								</template>
+							</MessageBubble>
+						</div>
 					</li>
 				</template>
 			</ul>
