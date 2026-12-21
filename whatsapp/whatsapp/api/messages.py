@@ -94,7 +94,9 @@ def get_messages(references: str) -> list[dict]:
 			fields=MESSAGE_FIELDS,
 			order_by="creation asc, name asc",
 		):
-			if message["name"] not in by_name and _can_read_filing(message, readable):
+			if message["name"] not in by_name and can_read_filing(
+				(message.get("reference_doctype"), message.get("reference_docname")), readable
+			):
 				by_name[message["name"]] = message
 
 	messages = list(by_name.values())
@@ -342,13 +344,14 @@ def _validate_references(references: str) -> list[tuple[str, str]]:
 	return list(dict.fromkeys(pairs))
 
 
-def _can_read_filing(message: dict, readable: dict) -> bool:
-	"""True unless the message is filed under a document the user cannot read.
+def can_read_filing(filing: tuple[str | None, str | None], readable: dict) -> bool:
+	"""True unless a message's filing, its (reference_doctype, reference_docname), is a document
+	the user cannot read.
 
 	A number's conversation can be linked to several records, so a record the user can read
-	must not show what was filed under one they cannot. `readable` caches each answer.
+	must not show what was filed under one they cannot. `readable` caches each answer. Public so
+	that an app counting a record's messages counts what `get_messages` shows.
 	"""
-	filing = (message.get("reference_doctype"), message.get("reference_docname"))
 	if not all(filing):
 		return True
 	if filing not in readable:
