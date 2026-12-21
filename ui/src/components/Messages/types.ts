@@ -89,9 +89,9 @@ export interface WhatsAppMessage {
   /** body text, or the caption of a media message */
   message?: string;
   status?: WhatsAppStatus;
-  /** recipient's WhatsApp Profile; empty on incoming messages */
+  /** the contact's WA Profile: who an outgoing message went to, who an incoming one came from */
   to?: string;
-  /** sender's phone number; empty on outgoing messages */
+  /** an incoming message's business number id, not the writer; empty on outgoing messages */
   from?: string;
   mime_type?: string;
   media_url?: string;
@@ -117,6 +117,10 @@ export interface WhatsAppMessage {
   flow_cta?: string;
 
   // —— server-derived ——
+  /** incoming only: the name the writer ({@link to}) set in WhatsApp; "" when WhatsApp sent none */
+  sender_name?: string;
+  /** incoming only: the writer's phone number, E.164 */
+  sender_phone?: string;
   reactions?: WhatsAppReaction[];
   /** `File.file_name` for `media_url`; falls back to the URL basename when absent */
   file_name?: string;
@@ -201,8 +205,10 @@ export interface ReactPayload {
  * Messages run flat in send order; the only structure imposed is a rule between calendar days.
  *
  * Emits: `reply` ({@link WhatsAppMessage} — hand it to `setReplyTo`), `react` ({@link ReactPayload}).
- * Slots: `avatar` (`{ message }`) — renders nothing, and reserves no width, unless supplied.
- * `actions` (`{ message, windowOpen }`) — host buttons beside the built-in ones.
+ * Slots: `avatar` (`{ message, startsRun }`) — renders nothing, and reserves no width, unless
+ * supplied. `sender` (`{ message, label }`) — the writer's name over the first incoming Message
+ * of each run; plain `label` unless supplied. `actions` (`{ message, windowOpen }`) — host
+ * buttons beside the built-in ones.
  */
 export type MessageBubbleVariant = "subtle" | "tinted";
 
@@ -236,8 +242,15 @@ export interface MessageListProps {
    */
   phone?: boolean;
 
+  /**
+   * The host's name for the writer of an incoming message, such as the contact whose number
+   * wrote. Return "" to fall back to `sender_name`, then `sender_phone`, then `senderName`.
+   * Names the run of messages it starts and any reply that quotes it.
+   */
+  getSenderName?: (message: WhatsAppMessage) => string;
+
   // — chrome (English defaults; override to translate) —
-  /** default "Contact" — the other participant, named on every incoming bubble */
+  /** default "Contact" — an incoming message's writer when nothing names them */
   senderName?: string;
   /** default "You" */
   youLabel?: string;

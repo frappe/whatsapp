@@ -892,19 +892,36 @@ the new message's docname or `null`; `createTemplate(fields, accountName)` creat
 `WA Template` and pushes it to Meta, then refreshes the list (a new template is not
 sendable until Meta approves it, so it will not appear yet).
 
-### Sender name is a prop, not a field
+### Who wrote a message
 
-Nothing on the wire says who sent a message beyond its `direction`. Who that *is* is one
-string for the whole conversation, so it is a prop:
+One conversation can hold several writers: a deal's thread also shows the messages of the lead
+it came from, and a second contact can write from another number. So each incoming message
+names its own writer, from its WA Profile (`to`): `sender_name` (the name the contact set in
+WhatsApp, `""` when WhatsApp sent none) and `sender_phone`.
 
-- `Incoming` → `senderName` (default `"Contact"`) — the contact you are talking to.
-- `Outgoing` → `youLabel` (default `"You"`).
+`MessageList` names the writer over the first incoming message of each **run**. A run ends at
+another writer, an outgoing message or a day separator. A reply's quote names the writer of
+the message it quotes. The name is the first one set of:
 
-That one rule covers every place a name appears: the reply quote's header, the reaction
-tooltip (`reactedByLabel`), and the input's reply preview. `MessageList`, `MessageBubble` and
-`MessageInput` all take both props, and all three prefix the quoted name with `replyingToLabel`
-(default `"Replying to"`). There is no `from_name` field and no reactor name on a
-reaction — see [Design decisions](#design-decisions).
+- `getSenderName(message)`: the host's name for the writer, such as the contact whose number
+  wrote (CRM). Return `""` to fall through.
+- `sender_name`, then `sender_phone`.
+- `senderName` (default `"Contact"`).
+
+`Outgoing` → `youLabel` (default `"You"`). The `sender` slot (`{ message, label }`) replaces the
+plain name, for example with a hover card:
+
+```vue
+<MessageList v-bind="messages" :get-sender-name="contactName">
+  <template #sender="{ message, label }">
+    <PersonCard :phone="message.sender_phone">{{ label }}</PersonCard>
+  </template>
+</MessageList>
+```
+
+`MessageInput`'s reply preview and the reaction tooltip (`reactedByLabel`) still use
+`senderName`. All three components prefix a quoted name with `replyingToLabel` (default
+`"Replying to"`).
 
 ### Realtime
 
@@ -1147,7 +1164,9 @@ better as arguments.
 doctype/docname, so across a whole fetch it resolves to *one string* — and the rule it feeds
 (outgoing → "You", incoming → the contact) is presentation the client can already decide
 from `direction`. A hook would have bought indirection to compute a known constant. It's the
-`senderName` prop now, and `from_name`/`reply_to_from` are gone from the wire.
+`senderName` prop now, and `from_name`/`reply_to_from` are gone from the wire. The later
+`sender_name`/`sender_phone` are not that field back: they come from each message's own WA
+Profile, not from the reference, and differ within one conversation.
 
 The Deal→Lead union became the `references` argument. A host decides what a conversation
 spans; the endpoint checks `has_permission("read")` on every pair it's handed. That's
@@ -1180,10 +1199,11 @@ blanket rule is what kept this package fetch-free for longer than it should have
   layout-neutral; the host owns the element that scrolls. Where a host puts several kinds of
   activity in one feed, scroll behaviour belongs to that feed rather than to WhatsApp — see
   [CONTEXT.md](CONTEXT.md#design-decisions).
-- **No avatars.** `MessageList` has an `avatar` slot that renders nothing, and reserves no
-  width, unless a host fills it: this package knows a **sender name**, not a contact record.
-- **No message grouping.** Consecutive messages are not merged; the only structure the list
-  imposes is a **day separator**.
+- **No avatars.** `MessageList` has an `avatar` slot (`{ message, startsRun }`) that renders
+  nothing, and reserves no width, unless a host fills it: this package knows a writer's name
+  and number, not a contact record.
+- **No message grouping.** Consecutive messages are not merged; the list draws a **day
+  separator** and the writer's name over each run, nothing more.
 
 ## Types
 

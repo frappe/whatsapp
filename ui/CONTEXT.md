@@ -34,14 +34,20 @@ _Avoid_: "user" (ambiguous — the contact is also a person), "sender" for the
 Participant itself (**Sender name** is the string that labels one, not a synonym).
 
 **Sender name**:
-The display name shown for a Participant — the **Host**-supplied string naming the
-contact, and the "You" label for the agent. It is a **prop**, not a field: for a
-given conversation it is one string, the same on every **Bubble** of that
-**Direction**, and choosing between the two by Direction is presentation. So it
-never travels on the wire and no Message carries it.
-_Avoid_: "from name" (`from_name` was the server-computed field this replaced —
-see "Design decisions" in [README.md](README.md)), "reactor name"
-(same string, reached the same way; a **Reaction** carries only its Direction).
+The display name shown for whoever wrote a Message: "You" for the agent, and for
+the contact the first set of the **Host**'s name for the writer (`getSenderName`),
+the name they set in WhatsApp (`sender_name`), their number (`sender_phone`), then
+the `senderName` prop. One conversation can hold several contacts (a deal and the
+lead it came from, a second number), so each incoming Message names its own writer,
+from its WA Profile.
+_Avoid_: "from name" (`from_name` was the server-computed field, one string per
+reference, that this replaced — see "Design decisions" in [README.md](README.md)),
+"reactor name" (a **Reaction** carries only its Direction).
+
+**Run**:
+Consecutive incoming Messages from one writer (one WA Profile) on one day. The
+**Sender name** sits over its first Message. A run ends at another writer, an
+outgoing Message or a **Day separator**.
 
 **Direction**:
 Which Participant a Message came from: `Incoming` (the contact) or `Outgoing`
@@ -89,9 +95,9 @@ belonging to a reply.
 
 **Day separator**:
 The labelled rule drawn between the last Message of one calendar day and the
-first of the next. It is the only structure the conversation imposes on its
-Messages — they otherwise run as one flat sequence in send order, with no
-grouping of consecutive Messages by Participant or by time.
+first of the next. With the **Sender name** over each **Run**, it is the only
+structure the conversation imposes on its Messages — they otherwise run as one
+flat sequence in send order.
 _Avoid_: "date header" (it separates, it does not head a section), "divider"
 (the underlying frappe-ui primitive is called that; the Day separator is the
 thing made of one).
