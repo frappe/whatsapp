@@ -56,32 +56,33 @@ function react(emoji: string) {
 					<span class="text-2xl leading-none">{{ emoji }}</span>
 				</Button>
 			</div>
-			<ItemListRow
+			<!-- a native button around the row: `as="button"` resolves to a host's global `Button` -->
+			<button
 				v-if="actions.canReply"
-				as="button"
 				type="button"
-				size="lg"
-				class="rounded-4 text-start"
+				class="group rounded-4 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
 				@click="run(() => emit('reply'))"
 			>
-				<template #prefix>
-					<span class="lucide-corner-up-left size-4" aria-hidden="true" />
-				</template>
-				{{ replyLabel }}
-			</ItemListRow>
-			<ItemListRow
+				<ItemListRow size="lg" class="group-active:bg-surface-gray-2">
+					<template #prefix>
+						<span class="lucide-corner-up-left size-4" aria-hidden="true" />
+					</template>
+					{{ replyLabel }}
+				</ItemListRow>
+			</button>
+			<button
 				v-if="actions.copyText"
-				as="button"
 				type="button"
-				size="lg"
-				class="rounded-4 text-start"
+				class="group rounded-4 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
 				@click="run(() => emit('copy'))"
 			>
-				<template #prefix>
-					<span class="lucide-copy size-4" aria-hidden="true" />
-				</template>
-				{{ copyLabel }}
-			</ItemListRow>
+				<ItemListRow size="lg" class="group-active:bg-surface-gray-2">
+					<template #prefix>
+						<span class="lucide-copy size-4" aria-hidden="true" />
+					</template>
+					{{ copyLabel }}
+				</ItemListRow>
+			</button>
 		</div>
 	</BottomSheet>
 </template>

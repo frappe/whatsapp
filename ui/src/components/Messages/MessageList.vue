@@ -85,7 +85,6 @@ function ownReaction(message: WhatsAppMessage) {
 
 /** The message whose menu is open, or about to be. */
 const menuMessage = ref<WhatsAppMessage | null>(null);
-const contextMenuOpen = ref(false);
 const sheetOpen = ref(false);
 
 const menuActions = computed(() =>
@@ -139,6 +138,12 @@ function messageAt(target: EventTarget | null): WhatsAppMessage | null {
  */
 function onContextMenu(event: MouseEvent) {
 	menuMessage.value = messageAt(event.target);
+	if (props.phone) {
+		// a phone's long press sends `contextmenu` too; the sheet answers it
+		event.preventDefault();
+		event.stopPropagation();
+		return;
+	}
 	const keepsNativeMenu =
 		!hasMenu.value ||
 		hasSelectionIn(event.target) ||
@@ -152,21 +157,17 @@ function hasSelectionIn(target: EventTarget | null) {
 	return Boolean(selection?.toString() && bubble?.contains(selection.anchorNode));
 }
 
-/**
- * A phone never gets the dropdown: its long press opens the sheet instead. A touch screen
- * that is not a phone opens the menu by the menu's own long press, which sends no
- * `contextmenu`, so the bubble is picked on the press itself.
- */
-function setContextMenuOpen(open: boolean) {
-	contextMenuOpen.value = open && !props.phone && hasMenu.value;
-}
-
 const startLongPress = longPressHandler(() => {
 	if (hasMenu.value) sheetOpen.value = true;
 });
 
+/**
+ * Runs before the menu's own touch long press, which opens the menu whatever its `open`
+ * prop says: a phone opens the sheet instead, and a bubble with nothing to offer opens neither.
+ */
 function onPointerDown(event: PointerEvent) {
 	menuMessage.value = messageAt(event.target);
+	if (event.pointerType !== "mouse" && (props.phone || !hasMenu.value)) event.preventDefault();
 	if (props.phone) startLongPress(event);
 }
 
@@ -267,21 +268,16 @@ onBeforeUnmount(() => {
 
 		<!--
 			One menu for the whole list, so a long thread holds one menu rather than one per bubble.
-			The capture listener picks the bubble before the menu's own listener opens it.
+			The capture listeners pick the bubble before the menu's own listeners open it.
 		-->
-		<ContextMenu
-			v-else
-			:open="contextMenuOpen"
-			:options="contextMenuOptions"
-			@update:open="setContextMenuOpen"
-		>
+		<ContextMenu v-else :options="contextMenuOptions">
 			<!-- tinted: bubbles from one side sit close together, a change of side opens a gap -->
 			<ul
 				role="list"
 				class="flex flex-col"
 				:class="{ 'gap-3': variant !== 'tinted' }"
 				@contextmenu.capture="onContextMenu"
-				@pointerdown="onPointerDown"
+				@pointerdown.capture="onPointerDown"
 			>
 				<template v-for="row in rows" :key="row.key">
 					<li
