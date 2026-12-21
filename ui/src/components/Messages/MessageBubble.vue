@@ -1,8 +1,9 @@
 <!-- eslint-disable vue/no-v-html -->
 <script setup lang="ts">
 import { computed } from "vue";
-import { Button, LoadingIndicator, Tooltip, dayjsLocal } from "frappe-ui";
+import { Button, Tooltip } from "frappe-ui";
 import FlowAnswers from "./FlowAnswers.vue";
+import MessageTime from "./MessageTime.vue";
 import TemplateButtons from "./TemplateButtons.vue";
 import TemplateContent from "./TemplateContent.vue";
 import { formatWhatsAppMessage } from "../../utils/formatMessage";
@@ -15,6 +16,7 @@ import type {
 } from "./types";
 
 const props = withDefaults(defineProps<MessageBubbleProps>(), {
+	variant: "tinted",
 	senderName: "Contact",
 	youLabel: "You",
 	reactedByLabel: "Reacted by",
@@ -56,7 +58,24 @@ const flowSendButtons = computed<WhatsAppTemplateButton[]>(() => [
 
 const contentType = computed(() => contentTypeFromMime(props.message.mime_type));
 
-const creation = computed(() => dayjsLocal(props.message.creation));
+const isTinted = computed(() => props.variant === "tinted");
+
+/**
+ * Tinted, the time sits inside the body, except under template or Flow buttons: their rules
+ * run to the body's edges, so a time below them would sit outside the message text.
+ */
+const isTimeInside = computed(
+	() =>
+		isTinted.value &&
+		!isFlowSend.value &&
+		!(props.message.is_template && props.message.buttons?.length)
+);
+
+/** Agent-facing notes stay under the body: the contact saw neither. */
+const hasNotes = computed(
+	() =>
+		(isFlowSend.value && Boolean(props.message.flow_name)) || props.message.status == "Failed"
+);
 
 /** Two participants, so direction alone names every sender this bubble shows. */
 function nameFor(direction?: WhatsAppDirection) {
@@ -73,7 +92,8 @@ function nameFor(direction?: WhatsAppDirection) {
 		variant only reaches descendants.
 	-->
 	<div
-		class="group/bubble flex min-w-0 max-w-[80%] flex-col gap-1 data-[direction=Outgoing]:items-end"
+		class="group/bubble flex min-w-0 flex-col gap-1 data-[direction=Outgoing]:items-end"
+		:class="isTinted ? 'max-w-[min(80%,380px)]' : 'max-w-[80%]'"
 		:data-direction="message.direction"
 	>
 		<div
@@ -83,7 +103,12 @@ function nameFor(direction?: WhatsAppDirection) {
 			     and `break-words` already contains a long unbroken URL -->
 			<div
 				:id="message.name"
-				class="relative w-fit min-w-0 max-w-full break-words rounded-6 bg-surface-gray-1 px-2.5 py-1.5 text-p-base text-ink-gray-9 shadow-[inset_0_0_0.25px_0.25px_rgba(0,0,0,0.03)] group-data-[direction=Outgoing]/bubble:bg-surface-gray-2"
+				class="relative w-fit min-w-0 max-w-full break-words rounded-6 px-2.5 py-1.5 text-p-base text-ink-gray-9"
+				:class="
+					isTinted
+						? 'bg-surface-gray-2 group-data-[direction=Outgoing]/bubble:bg-surface-green-2'
+						: 'bg-surface-gray-1 shadow-[inset_0_0_0.25px_0.25px_rgba(0,0,0,0.03)] group-data-[direction=Outgoing]/bubble:bg-surface-gray-2'
+				"
 			>
 				<!--
 					reply_message/reply_to_* only: `header`/`footer` describe *this* message's template.
@@ -109,82 +134,96 @@ function nameFor(direction?: WhatsAppDirection) {
 					/>
 				</button>
 
-				<TemplateContent
-					v-if="message.is_template"
-					:header="message.header"
-					:body="message.template"
-					:footer="message.footer"
-					:buttons="message.buttons"
-				/>
-				<FlowAnswers
-					v-else-if="message.flow_answers"
-					:answers="message.flow_answers"
-					:flow-name="message.flow_name"
-					:submitted-label="flowSubmittedLabel"
-					:sensitive-label="flowSensitiveLabel"
-					:yes-label="flowYesLabel"
-					:no-label="flowNoLabel"
-					:one-file-label="flowOneFileLabel"
-					:files-label="flowFilesLabel"
-				/>
-				<div v-else-if="contentType == 'text'" class="flex flex-col gap-2">
-					<div v-html="formatWhatsAppMessage(message.message)" />
-					<TemplateButtons v-if="isFlowSend" :buttons="flowSendButtons" />
-				</div>
-				<div v-else-if="contentType == 'image'">
-					<a :href="message.media_url" target="_blank" rel="noopener noreferrer">
-						<img
+				<!--
+					Tinted, the time wraps like a word: beside a short last line, or on a line of
+					its own at the right when the content fills the width.
+				-->
+				<div :class="isTimeInside ? 'flex flex-wrap items-end [&>*]:min-w-0' : ''">
+					<TemplateContent
+						v-if="message.is_template"
+						:header="message.header"
+						:body="message.template"
+						:footer="message.footer"
+						:buttons="message.buttons"
+					/>
+					<FlowAnswers
+						v-else-if="message.flow_answers"
+						:answers="message.flow_answers"
+						:flow-name="message.flow_name"
+						:submitted-label="flowSubmittedLabel"
+						:sensitive-label="flowSensitiveLabel"
+						:yes-label="flowYesLabel"
+						:no-label="flowNoLabel"
+						:one-file-label="flowOneFileLabel"
+						:files-label="flowFilesLabel"
+					/>
+					<div v-else-if="contentType == 'text'" class="flex flex-col gap-2">
+						<div v-html="formatWhatsAppMessage(message.message)" />
+						<TemplateButtons v-if="isFlowSend" :buttons="flowSendButtons" />
+					</div>
+					<div v-else-if="contentType == 'image'">
+						<a :href="message.media_url" target="_blank" rel="noopener noreferrer">
+							<img
+								:src="message.media_url"
+								:alt="documentName(message, 'Image')"
+								class="max-h-72 max-w-full rounded-4 object-contain"
+							/>
+						</a>
+						<div
+							v-if="hasCaption(message.message)"
+							class="mt-1.5"
+							v-html="formatWhatsAppMessage(message.message)"
+						/>
+					</div>
+					<div v-else-if="contentType == 'document'" class="flex flex-col gap-1.5">
+						<a
+							:href="message.media_url"
+							target="_blank"
+							rel="noopener noreferrer"
+							class="flex min-w-0 items-center gap-2 rounded-5"
+							:class="hasCaption(message.message) ? 'bg-surface-gray-4 p-2' : ''"
+						>
+							<span
+								class="lucide-file-text size-10 flex-shrink-0 rounded-5 text-ink-gray-4"
+								aria-hidden="true"
+							/>
+							<div class="flex min-w-0 flex-1 flex-col">
+								<div
+									:title="documentName(message)"
+									class="truncate text-ink-gray-8"
+								>
+									{{ documentName(message) }}
+								</div>
+								<div v-if="documentMeta(message)" class="text-sm text-ink-gray-6">
+									{{ documentMeta(message) }}
+								</div>
+							</div>
+						</a>
+						<div
+							v-if="hasCaption(message.message)"
+							v-html="formatWhatsAppMessage(message.message)"
+						/>
+					</div>
+					<div v-else-if="contentType == 'audio'">
+						<!-- the native player has a ~300px min width, so it must be allowed to shrink -->
+						<audio :src="message.media_url" controls class="w-full" />
+					</div>
+					<div v-else-if="contentType == 'video'">
+						<video
 							:src="message.media_url"
-							:alt="documentName(message, 'Image')"
-							class="max-h-72 max-w-full rounded-4 object-contain"
+							controls
+							class="max-h-72 w-full rounded-4 bg-black object-contain"
 						/>
-					</a>
-					<div
-						v-if="hasCaption(message.message)"
-						class="mt-1.5"
-						v-html="formatWhatsAppMessage(message.message)"
-					/>
-				</div>
-				<div v-else-if="contentType == 'document'" class="flex flex-col gap-1.5">
-					<a
-						:href="message.media_url"
-						target="_blank"
-						rel="noopener noreferrer"
-						class="flex min-w-0 items-center gap-2 rounded-5"
-						:class="hasCaption(message.message) ? 'bg-surface-gray-4 p-2' : ''"
-					>
-						<span
-							class="lucide-file-text size-10 flex-shrink-0 rounded-5 text-ink-gray-4"
-							aria-hidden="true"
+						<div
+							v-if="hasCaption(message.message)"
+							class="mt-1.5"
+							v-html="formatWhatsAppMessage(message.message)"
 						/>
-						<div class="flex min-w-0 flex-1 flex-col">
-							<div :title="documentName(message)" class="truncate text-ink-gray-8">
-								{{ documentName(message) }}
-							</div>
-							<div v-if="documentMeta(message)" class="text-sm text-ink-gray-6">
-								{{ documentMeta(message) }}
-							</div>
-						</div>
-					</a>
-					<div
-						v-if="hasCaption(message.message)"
-						v-html="formatWhatsAppMessage(message.message)"
-					/>
-				</div>
-				<div v-else-if="contentType == 'audio'">
-					<!-- the native player has a ~300px min width, so it must be allowed to shrink -->
-					<audio :src="message.media_url" controls class="w-full" />
-				</div>
-				<div v-else-if="contentType == 'video'">
-					<video
-						:src="message.media_url"
-						controls
-						class="max-h-72 w-full rounded-4 bg-black object-contain"
-					/>
-					<div
-						v-if="hasCaption(message.message)"
-						class="mt-1.5"
-						v-html="formatWhatsAppMessage(message.message)"
+					</div>
+					<MessageTime
+						v-if="isTimeInside"
+						:message="message"
+						class="ml-auto shrink-0 gap-1 pl-4 text-xs text-ink-gray-5"
 					/>
 				</div>
 
@@ -197,7 +236,8 @@ function nameFor(direction?: WhatsAppDirection) {
 				<div
 					v-if="message.reactions?.length"
 					data-slot="reactions"
-					class="absolute -bottom-0.5 right-2 flex translate-y-1/2 gap-0.5 rounded-full border border-outline-gray-1 bg-surface-base px-1.5 py-0.5 text-sm transition-colors hover:border-outline-gray-2 hover:bg-surface-gray-2"
+					:class="isTimeInside ? 'left-2' : 'right-2'"
+					class="absolute -bottom-0.5 flex translate-y-1/2 gap-0.5 rounded-full border border-outline-gray-1 bg-surface-base px-1.5 py-0.5 text-sm transition-colors hover:border-outline-gray-2 hover:bg-surface-gray-2"
 				>
 					<Tooltip
 						v-for="(reaction, i) in message.reactions"
@@ -245,32 +285,14 @@ function nameFor(direction?: WhatsAppDirection) {
 			`has-[]` margin, not from a margin computed per row.
 		-->
 		<div
+			v-if="!isTimeInside || hasNotes"
 			class="flex max-w-full items-center gap-1.5 px-1 text-xs text-ink-gray-6 group-data-[direction=Outgoing]/bubble:flex-row-reverse"
 		>
-			<Tooltip :text="creation.format('ddd, MMM D, YYYY')">
-				<!--
-					dayjsLocal, not dayjs: `creation` is naive and in the site's timezone,
-					so plain dayjs would read it as browser-local and shift every stamp.
-				-->
-				<time :datetime="creation.format('YYYY-MM-DDTHH:mm:ssZ')">
-					{{ creation.format("hh:mm a") }}
-				</time>
-			</Tooltip>
-
-			<template v-if="message.direction == 'Outgoing'">
-				<LoadingIndicator v-if="message.status == 'Pending'" class="size-3" />
-				<span
-					v-else-if="message.status == 'Sent'"
-					class="lucide-check size-4"
-					aria-hidden="true"
-				/>
-				<span
-					v-else-if="['Read', 'Delivered'].includes(message.status || '')"
-					class="lucide-check-check size-4"
-					:class="{ 'text-ink-blue-5': message.status == 'Read' }"
-					aria-hidden="true"
-				/>
-			</template>
+			<MessageTime
+				v-if="!isTimeInside"
+				:message="message"
+				class="gap-1.5 group-data-[direction=Outgoing]/bubble:flex-row-reverse"
+			/>
 
 			<!-- agent-facing, so outside the body: the contact saw only the button -->
 			<span

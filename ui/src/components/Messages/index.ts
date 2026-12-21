@@ -12,6 +12,7 @@ export type {
   FlowAnswersProps,
   MediaFile,
   MessageBubbleProps,
+  MessageBubbleVariant,
   MessageInputProps,
   MessageListProps,
   MessageReference,
