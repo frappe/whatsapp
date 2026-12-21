@@ -11,13 +11,15 @@ export interface MessageActions {
 
 /**
  * Reply and react point at WhatsApp's id for the message, so a message WhatsApp has not taken
- * yet offers neither; outside the service window Meta refuses both (error 131047).
+ * yet, or failed to deliver, offers neither; outside the service window Meta refuses both
+ * (error 131047).
  */
 export function getMessageActions(
   message: WhatsAppMessage,
   options: { canReply: boolean; windowOpen: boolean }
 ): MessageActions {
-  const isAnswerable = options.windowOpen && Boolean(message.message_id);
+  const isAnswerable =
+    options.windowOpen && Boolean(message.message_id) && message.status != "Failed";
   return {
     canReact: isAnswerable,
     canReply: isAnswerable && options.canReply,

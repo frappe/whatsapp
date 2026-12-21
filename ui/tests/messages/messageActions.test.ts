@@ -44,6 +44,11 @@ describe("getMessageActions", () => {
     expect(actions.canReply).toBe(false);
   });
 
+  it("offers neither react nor reply on a message that failed to deliver", () => {
+    const actions = getMessageActions(message({ status: "Failed" }), open);
+    expect(actions).toEqual({ canReact: false, canReply: false, copyText: "Hello there" });
+  });
+
   it("copies a template's rendered body", () => {
     const actions = getMessageActions(
       message({ is_template: true, message: "{{1}}", template: "Hi Ana" }),
