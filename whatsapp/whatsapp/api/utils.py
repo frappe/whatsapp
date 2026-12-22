@@ -1,3 +1,4 @@
+import inspect
 import json
 import re
 from typing import TypedDict, cast
@@ -6,6 +7,11 @@ import frappe
 
 from whatsapp.whatsapp.api.meta_errors import describe_meta_error
 from whatsapp.whatsapp.flows.template_button import flow_button_payload, flow_button_row
+
+# Frappe before v16.66.0 has no rate_limit argument
+NOT_RATE_LIMITED = (
+	{"rate_limit": None} if "rate_limit" in inspect.signature(frappe.whitelist).parameters else {}
+)
 
 MIME_CONTENT_TYPE_MAP = {
 	"image/": "image",
