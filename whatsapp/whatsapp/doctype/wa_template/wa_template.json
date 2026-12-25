@@ -198,7 +198,7 @@
   },
   {
    "fieldname": "header_media_handle",
-   "fieldtype": "Data",
+   "fieldtype": "Small Text",
    "hidden": 1,
    "label": "Header Media Handle",
    "no_copy": 1,
@@ -228,7 +228,7 @@
    "link_fieldname": "whatsapp_template"
   }
  ],
- "modified": "2026-09-28 16:41:37.000000",
+ "modified": "2026-12-25 08:15:00.000000",
  "modified_by": "Administrator",
  "module": "WhatsApp",
  "name": "WA Template",

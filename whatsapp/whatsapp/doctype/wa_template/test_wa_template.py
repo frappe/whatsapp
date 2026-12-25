@@ -294,6 +294,28 @@ class IntegrationTestWATemplate(WithoutHostAccessGuards, IntegrationTestCase):
 		self.assertEqual(fields_by_name["name"], "full_name")
 		self.assertEqual(fields_by_name.get("otp", ""), "")
 
+	def test_sync_keeps_the_long_media_link_of_a_header(self):
+		"""Meta gives the sample of a media header as a signed link, longer than a Data field holds."""
+		account = self._make_account()
+		uid = frappe.generate_hash(length=6)
+		link = f"https://scontent.whatsapp.net/v/sample.jpg?oh={'a' * 300}"
+		meta_payload = {
+			"id": uid,
+			"name": f"_test_media_link_{uid}",
+			"category": "MARKETING",
+			"language": "en_US",
+			"status": "APPROVED",
+			"components": [
+				{"type": "HEADER", "format": "IMAGE", "example": {"header_handle": [link]}},
+				{"type": "BODY", "text": "See the picture"},
+			],
+		}
+		_upsert_template(meta_payload, account)
+
+		self.assertEqual(
+			frappe.db.get_value("WA Template", {"whatsapp_template_id": uid}, "header_media_handle"), link
+		)
+
 
 class IntegrationTestCreateTemplatePermission(WithoutHostAccessGuards, IntegrationTestCase):
 	"""Meta keeps a pushed template, so the permission check comes before the push."""
