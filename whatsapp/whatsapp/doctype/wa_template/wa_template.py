@@ -47,7 +47,7 @@ class WATemplate(Document):
 		buttons: DF.Table[WATemplateButton]
 		footer: DF.Data | None
 		header_media: DF.Attach | None
-		header_media_handle: DF.Data | None
+		header_media_handle: DF.SmallText | None
 		header_text: DF.Data | None
 		header_type: DF.Literal["Text", "Image", "Document", "GIF", "Video"]
 		language: DF.Link
